@@ -1,8 +1,23 @@
+import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Logo from "../components/Logo.jsx";
+import { getUserName, saveUserName } from "../api.js";
 
 export default function Landing() {
   const navigate = useNavigate();
+  const nameInputRef = useRef(null);
+  const [name, setName] = useState(getUserName);
+  const [nameError, setNameError] = useState("");
+
+  const startPracticing = (event) => {
+    event?.preventDefault();
+    if (!saveUserName(name)) {
+      setNameError("Enter your name to get started.");
+      nameInputRef.current?.focus();
+      return;
+    }
+    navigate("/dashboard");
+  };
 
   return (
     <div className="app-shell landing">
@@ -23,10 +38,31 @@ export default function Landing() {
               description, with real-time questions, follow-ups, and
               actionable feedback.
             </p>
-            <button className="cta" onClick={() => navigate("/dashboard")}>
-              Start practicing
-              <span aria-hidden="true">→</span>
-            </button>
+            <form className="name-entry-form" onSubmit={startPracticing}>
+              <label htmlFor="visitor-name">What should we call you?</label>
+              <input
+                ref={nameInputRef}
+                id="visitor-name"
+                type="text"
+                name="name"
+                autoComplete="name"
+                maxLength={80}
+                placeholder="Enter your name"
+                value={name}
+                onChange={(event) => {
+                  setName(event.target.value);
+                  setNameError("");
+                }}
+                aria-invalid={Boolean(nameError)}
+                aria-describedby={nameError ? "visitor-name-error" : undefined}
+                required
+              />
+              {nameError && <span className="name-entry-error" id="visitor-name-error" role="alert">{nameError}</span>}
+              <button className="cta" type="submit">
+                Start practicing
+                <span aria-hidden="true">→</span>
+              </button>
+            </form>
           </div>
           <div className="landing-art">
             <div className="landing-art-glow" aria-hidden="true" />
@@ -43,7 +79,7 @@ export default function Landing() {
             <h2 id="next-step-title">Ready to feel more confident?</h2>
             <p>Continue to your dashboard and choose the practice path that fits your goals.</p>
           </div>
-          <button className="cta cta-light" onClick={() => navigate("/dashboard")}>
+          <button className="cta cta-light" onClick={startPracticing}>
             Go to dashboard
             <span aria-hidden="true">→</span>
           </button>

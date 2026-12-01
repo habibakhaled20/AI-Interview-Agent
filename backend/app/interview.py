@@ -1,12 +1,15 @@
 
 from io import BytesIO
 from uuid import uuid4
+from xml.etree import ElementTree
+from zipfile import BadZipFile, ZipFile
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, File, Header, HTTPException, UploadFile
 from pypdf import PdfReader
 
 from app.models import InterviewMessage, InterviewResponse
 from app.ai import ask_ai
+from app.profile import get_saved_cv, get_user_id
 
 router = APIRouter(
     prefix="/interview",
@@ -17,29 +20,60 @@ router = APIRouter(
 interviews = {}
 
 
+def extract_cv_text(content: bytes, file_type: str) -> str:
+    if file_type == "PDF":
+        try:
+            reader = PdfReader(BytesIO(content))
+            return "\n".join(page.extract_text() or "" for page in reader.pages)
+        except Exception as error:
+            raise HTTPException(status_code=415, detail="The selected PDF could not be read.") from error
+
+    if file_type == "DOCX":
+        try:
+            with ZipFile(BytesIO(content)) as archive:
+                document = ElementTree.fromstring(archive.read("word/document.xml"))
+            return "\n".join(
+                text.text or ""
+                for text in document.iter("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}t")
+            )
+        except (BadZipFile, KeyError, ElementTree.ParseError) as error:
+            raise HTTPException(status_code=415, detail="The saved DOCX CV could not be read.") from error
+
+    return content.decode("utf-8", errors="replace")
+
+
 @router.post("/start", response_model=InterviewResponse)
-async def start_interview(cv: UploadFile | None = File(default=None)):
+async def start_interview(
+    cv: UploadFile | None = File(default=None),
+    x_profile_id: str | None = Header(default=None),
+):
 
     session_id = str(uuid4())
     messages = []
     cv_text = ""
 
     if cv is not None:
-        if cv.content_type not in {"text/plain", "text/markdown", "application/pdf"}:
-            raise HTTPException(
-                status_code=415,
-                detail="Please upload a TXT, Markdown, or PDF CV file."
-            )
-
-        content = await cv.read()
+        file_name = (cv.filename or "").lower()
+        content = await cv.read(5 * 1024 * 1024 + 1)
         if len(content) > 5 * 1024 * 1024:
             raise HTTPException(status_code=413, detail="CV file must be smaller than 5 MB.")
-
-        if cv.content_type == "application/pdf":
-            reader = PdfReader(BytesIO(content))
-            cv_text = "\n".join(page.extract_text() or "" for page in reader.pages)
+        if file_name.endswith(".pdf"):
+            file_type = "PDF"
+        elif file_name.endswith(".docx"):
+            file_type = "DOCX"
+        elif file_name.endswith((".txt", ".md")) or cv.content_type in {"text/plain", "text/markdown"}:
+            file_type = "TEXT"
         else:
-            cv_text = content.decode("utf-8", errors="replace")
+            raise HTTPException(status_code=415, detail="Please upload a TXT, Markdown, PDF, or DOCX CV file.")
+        cv_text = extract_cv_text(content, file_type)
+    else:
+        if not x_profile_id:
+            raise HTTPException(status_code=400, detail="Upload a CV here or save one to your Profile first.")
+        user_id = get_user_id(x_profile_id)
+        saved_cv = get_saved_cv(user_id)
+        if saved_cv is None:
+            raise HTTPException(status_code=404, detail="No saved CV found. Upload one here or save one in your Profile.")
+        cv_text = extract_cv_text(saved_cv["content"], saved_cv["file_type"])
 
     try:
         first_question = await ask_ai(messages, cv_text=cv_text)

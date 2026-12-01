@@ -1,0 +1,22 @@
+backend/data/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyc
+venv/
+.venv/
+
+# Node.js
+node_modules/
+dist/
+
+# Environment variables
+.env
+.env.*
+
+# Editor
+.vscode/
+
+# Logs
+*.log

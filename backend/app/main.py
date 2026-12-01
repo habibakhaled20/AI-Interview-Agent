@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.interview import router as interview_router
+from app.profile import router as profile_router
 
 app = FastAPI(
     title="InterviewIQ API",
@@ -17,6 +18,7 @@ app.add_middleware(
 )
 
 app.include_router(interview_router, prefix="/api")
+app.include_router(profile_router, prefix="/api")
 
 
 @app.get("/")

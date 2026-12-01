@@ -2,9 +2,11 @@
 import { useNavigate } from "react-router-dom";
 import AppNav from "../components/AppNav.jsx";
 import ClipboardArt from "../components/ClipboardArt.jsx";
+import { getUserName } from "../api.js";
 
 export default function Dashboard() {
   const navigate = useNavigate();
+  const userName = getUserName();
 
   return (
     <div className="app-shell">
@@ -13,7 +15,7 @@ export default function Dashboard() {
       <section className="welcome container">
         <div>
           <h1>
-            Welcome back, Amal <span aria-hidden="true">👋</span>
+            Welcome back, {userName} <span aria-hidden="true">👋</span>
           </h1>
           <p>Practice, improve, and get ready for your next interview.</p>
         </div>
@@ -54,7 +56,7 @@ export default function Dashboard() {
         <div className="side-cards">
           {/* Progress card */}
           <button
-            className="side-card"
+            className="side-card progress-card"
             onClick={() => navigate("/progress")}
           >
             <span className="side-icon">

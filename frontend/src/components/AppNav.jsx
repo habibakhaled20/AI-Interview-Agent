@@ -1,7 +1,9 @@
 import { NavLink } from "react-router-dom";
 import Logo from "./Logo.jsx";
+import { getUserName } from "../api.js";
 
 export default function AppNav() {
+  const userName = getUserName();
   return (
     <header className="topbar container">
       <Logo />
@@ -61,7 +63,7 @@ export default function AppNav() {
           </svg>
         </button>
         <div className="avatar-wrap">
-          <span className="avatar">A</span>
+          <span className="avatar" title={userName}>{userName.charAt(0).toUpperCase()}</span>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
             <path d="M7 10l5 5 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
           </svg>

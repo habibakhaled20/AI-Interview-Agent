@@ -1,3 +1,12 @@
+const userName = localStorage.getItem("interviewiq-user-name") || "";
+const safeUserName = userName.replace(/[&<>"']/g, (character) => ({
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+}[character]));
+
 const logo = `
   <a class="brand" href="#/">
     <span class="brand-mark" aria-hidden="true">
@@ -55,7 +64,7 @@ function nav(active) {
           </svg>
         </button>
         <div class="avatar-wrap">
-          <span class="avatar">A</span>
+          <span class="avatar">${safeUserName.charAt(0).toUpperCase()}</span>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M7 10l5 5 5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         </div>
       </div>
@@ -99,7 +108,7 @@ const pages = {
       ${nav("/dashboard")}
       <section class="welcome container">
         <div>
-          <h1>Welcome back, Amal <span aria-hidden="true">👋</span></h1>
+          <h1>Welcome back, ${safeUserName} <span aria-hidden="true">👋</span></h1>
           <p>Practice, improve, and get ready for your next interview.</p>
         </div>
         <div class="welcome-art">
@@ -150,7 +159,7 @@ const pages = {
     </div>
   `,
   "/interviews": () => panel("Interviews", "Your upcoming and completed practice interviews will appear here.", "No interviews yet. Start one from the dashboard to begin practicing."),
-  "/profile": () => panel("Profile", "Manage your CV, target role, and interview preferences.", "Amal · upload a CV and job description to personalize interviews."),
+  "/profile": () => panel("Profile", "Manage your CV, target role, and interview preferences.", `${safeUserName} · upload a CV and job description to personalize interviews.`),
   "/skills": () => panel("CV Skill Verification", "Test and validate the skills you claim on your CV.", "Skill checks will appear here after you upload a CV."),
   "/progress": () => panel("Progress", "Track your performance and see how you are improving.", "Complete an interview to unlock your first progress report."),
 };
