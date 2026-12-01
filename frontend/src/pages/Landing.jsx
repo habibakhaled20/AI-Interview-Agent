@@ -12,6 +12,7 @@ export default function Landing() {
         </header>
         <section className="landing-hero">
           <div className="landing-copy">
+            <span className="eyebrow">AI-powered interview practice</span>
             <h1>
               Practice smarter.
               <br />
@@ -28,8 +29,24 @@ export default function Landing() {
             </button>
           </div>
           <div className="landing-art">
-            <img src="/hero-landing.jpg" alt="Candidate practicing an AI interview on a laptop" />
+            <div className="landing-art-glow" aria-hidden="true" />
+            <img src="/hero-landing.jpg" alt="Candidate practicing an interview with an AI assistant" />
+            <div className="art-caption">
+              <span className="status-dot" aria-hidden="true" />
+              Real-time interview coaching
+            </div>
           </div>
+        </section>
+        <section className="landing-next-step" aria-labelledby="next-step-title">
+          <div>
+            <span className="eyebrow">Your next opportunity starts here</span>
+            <h2 id="next-step-title">Ready to feel more confident?</h2>
+            <p>Continue to your dashboard and choose the practice path that fits your goals.</p>
+          </div>
+          <button className="cta cta-light" onClick={() => navigate("/dashboard")}>
+            Go to dashboard
+            <span aria-hidden="true">→</span>
+          </button>
         </section>
       </div>
     </div>
