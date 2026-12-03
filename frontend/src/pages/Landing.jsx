@@ -36,7 +36,7 @@ export default function Landing() {
             <p>
               Personalized AI interviews based on your CV and the job
               description, with real-time questions, follow-ups, and
-              actionable feedback.
+               feedback.
             </p>
             <form className="name-entry-form" onSubmit={startPracticing}>
               <label htmlFor="visitor-name">What should we call you?</label>
