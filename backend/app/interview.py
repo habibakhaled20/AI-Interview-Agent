@@ -1,15 +1,18 @@
 
 from io import BytesIO
+from pathlib import Path
+import re
 from uuid import uuid4
 from xml.etree import ElementTree
 from zipfile import BadZipFile, ZipFile
 
-from fastapi import APIRouter, File, Header, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 from pypdf import PdfReader
 
 from app.models import InterviewMessage, InterviewResponse
 from app.ai import ask_ai
 from app.profile import get_saved_cv, get_user_id
+from app.rag import get_job, list_jobs, retrieve_questions
 
 
 router = APIRouter(
@@ -17,23 +20,39 @@ router = APIRouter(
     tags=["Interview"]
 )
 
+WORD_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+
 # Temporary interview storage
 interviews = {}
 
 
-def extract_cv_text(content: bytes, file_type: str) -> str:
+def clean_cv_text(text: str) -> str:
+    text = text.replace("\x00", "").replace("\r\n", "\n").replace("\r", "\n")
+    lines = [line.strip() for line in text.split("\n")]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+
+
+def extract_cv_text(content: bytes, file_type: str, source_label: str = "selected") -> str:
 
     if file_type == "PDF":
         try:
             reader = PdfReader(BytesIO(content))
-            return "\n".join(
+            if reader.is_encrypted:
+                raise HTTPException(
+                    status_code=415,
+                    detail=f"The {source_label} PDF is password-protected and could not be read."
+                )
+            extracted = "\n".join(
                 page.extract_text() or ""
                 for page in reader.pages
             )
+            return clean_cv_text(extracted)
+        except HTTPException:
+            raise
         except Exception as error:
             raise HTTPException(
                 status_code=415,
-                detail="The selected PDF could not be read."
+                detail=f"The {source_label} PDF could not be read."
             ) from error
 
     if file_type == "DOCX":
@@ -43,27 +62,45 @@ def extract_cv_text(content: bytes, file_type: str) -> str:
                     archive.read("word/document.xml")
                 )
 
-            return "\n".join(
-                text.text or ""
-                for text in document.iter(
-                    "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}t"
-                )
-            )
+            paragraphs = []
+            for paragraph in document.iter(f"{WORD_NS}p"):
+                runs = [
+                    node.text or ""
+                    for node in paragraph.iter(f"{WORD_NS}t")
+                ]
+                line = "".join(runs).strip()
+                if line:
+                    paragraphs.append(line)
+
+            return clean_cv_text("\n".join(paragraphs))
 
         except (BadZipFile, KeyError, ElementTree.ParseError) as error:
             raise HTTPException(
                 status_code=415,
-                detail="The saved DOCX CV could not be read."
+                detail=f"The {source_label} DOCX CV could not be read."
             ) from error
 
-    return content.decode("utf-8", errors="replace")
+    return clean_cv_text(content.decode("utf-8", errors="replace"))
+
+
+@router.get("/jobs")
+async def get_jobs():
+    return {"jobs": list_jobs()}
 
 
 @router.post("/start", response_model=InterviewResponse)
 async def start_interview(
+    job_role: str = Form(...),
     cv: UploadFile | None = File(default=None),
     x_profile_id: str | None = Header(default=None),
 ):
+
+    job = get_job(job_role.strip())
+    if job is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Please choose a valid target job role."
+        )
 
     session_id = str(uuid4())
 
@@ -71,13 +108,21 @@ async def start_interview(
     messages = []
 
     cv_text = ""
+    cv_file_name = None
 
     # Read uploaded CV or retrieve saved CV
     if cv is not None:
 
-        file_name = (cv.filename or "").lower()
+        cv_file_name = Path(cv.filename or "uploaded_cv").name
+        file_name = cv_file_name.lower()
 
         content = await cv.read(5 * 1024 * 1024 + 1)
+
+        if not content:
+            raise HTTPException(
+                status_code=400,
+                detail="The selected CV file is empty."
+            )
 
         if len(content) > 5 * 1024 * 1024:
             raise HTTPException(
@@ -86,6 +131,11 @@ async def start_interview(
             )
 
         if file_name.endswith(".pdf"):
+            if not content.startswith(b"%PDF-"):
+                raise HTTPException(
+                    status_code=415,
+                    detail="The selected file is not a valid PDF."
+                )
             file_type = "PDF"
 
         elif file_name.endswith(".docx"):
@@ -103,7 +153,7 @@ async def start_interview(
                 detail="Please upload a TXT, Markdown, PDF, or DOCX CV file."
             )
 
-        cv_text = extract_cv_text(content, file_type)
+        cv_text = extract_cv_text(content, file_type, source_label="selected")
 
     else:
 
@@ -123,17 +173,36 @@ async def start_interview(
                 detail="No saved CV found. Upload one here or save one in your Profile."
             )
 
+        cv_file_name = saved_cv["file_name"]
         cv_text = extract_cv_text(
             saved_cv["content"],
-            saved_cv["file_type"]
+            saved_cv["file_type"],
+            source_label="saved"
         )
+
+    if not cv_text.strip():
+        raise HTTPException(
+            status_code=422,
+            detail="Could not extract readable text from your CV. Please upload a text-based PDF, DOCX, TXT, or Markdown file."
+        )
+
+    # Retrieve top job-specific questions from RAG based on the candidate's CV
+    rag_questions, rag_mode = await retrieve_questions(
+        job_id=job["id"],
+        query_text=cv_text,
+        top_k=3,
+    )
+    used_question_ids = {q["id"] for q in rag_questions}
 
     # Generate the first interview question
     try:
 
         first_question = await ask_ai(
             messages,
-            cv_text=cv_text
+            cv_text=cv_text,
+            job_title=job["title"],
+            job_description=job["description"],
+            rag_questions=rag_questions,
         )
 
         # Save the AI's first question
@@ -142,21 +211,31 @@ async def start_interview(
             "content": first_question
         })
 
-        # Save conversation and CV for this session
+        # Save conversation, job role, RAG tracking, and CV for this session
         interviews[session_id] = {
             "messages": messages,
             "cv_text": cv_text,
+            "cv_file_name": cv_file_name,
+            "job_id": job["id"],
+            "job_title": job["title"],
+            "job_description": job["description"],
+            "used_question_ids": used_question_ids,
         }
 
         return InterviewResponse(
             session_id=session_id,
-            response=first_question
+            response=first_question,
+            cv_file_name=cv_file_name,
+            job_id=job["id"],
+            job_title=job["title"],
+            rag_mode=rag_mode,
+            rag_questions_count=len(rag_questions),
         )
 
     except Exception as error:
         raise HTTPException(
             status_code=503,
-            detail=str(error)
+            detail=str(error).strip() or f"Interview generation failed ({type(error).__name__})."
         )
 
 
@@ -176,6 +255,11 @@ async def submit_answer(
 
     messages = interview["messages"]
     cv_text = interview["cv_text"]
+    cv_file_name = interview.get("cv_file_name")
+    job_id = interview.get("job_id")
+    job_title = interview.get("job_title", "")
+    job_description = interview.get("job_description", "")
+    used_question_ids = interview.setdefault("used_question_ids", set())
 
     # Save the candidate's answer
     messages.append({
@@ -185,10 +269,24 @@ async def submit_answer(
 
     try:
 
-        # Send the complete conversation history to the AI
+        rag_questions = []
+        rag_mode = "none"
+        if job_id:
+            rag_questions, rag_mode = await retrieve_questions(
+                job_id=job_id,
+                query_text=f"{job_title} {request.message}",
+                top_k=2,
+                exclude_ids=used_question_ids,
+            )
+            used_question_ids.update(q["id"] for q in rag_questions)
+
+        # Send the complete conversation history, CV, job role, and retrieved questions to the AI
         ai_response = await ask_ai(
             messages,
-            cv_text=cv_text
+            cv_text=cv_text,
+            job_title=job_title,
+            job_description=job_description,
+            rag_questions=rag_questions,
         )
 
         # Save the AI's response
@@ -199,7 +297,12 @@ async def submit_answer(
 
         return InterviewResponse(
             session_id=session_id,
-            response=ai_response
+            response=ai_response,
+            cv_file_name=cv_file_name,
+            job_id=job_id,
+            job_title=job_title or None,
+            rag_mode=rag_mode,
+            rag_questions_count=len(rag_questions),
         )
 
     except Exception as error:
@@ -209,5 +312,5 @@ async def submit_answer(
 
         raise HTTPException(
             status_code=503,
-            detail=str(error)
+            detail=str(error).strip() or f"Interview generation failed ({type(error).__name__})."
         )

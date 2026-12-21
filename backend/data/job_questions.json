@@ -1,0 +1,548 @@
+{
+  "jobs": [
+    {
+      "id": "ml-engineer",
+      "title": "Junior Machine Learning Engineer",
+      "description": "Supervised/unsupervised ML, feature engineering, model evaluation, and Python implementation.",
+      "skills": ["Python", "scikit-learn", "PyTorch", "feature engineering", "model evaluation", "statistics"],
+      "questions": [
+        {
+          "id": "ml-1",
+          "topic": "Overfitting & Regularization",
+          "difficulty": "junior",
+          "question": "If your model achieves 98% training accuracy but only 72% validation accuracy, how would you diagnose and fix the issue?"
+        },
+        {
+          "id": "ml-2",
+          "topic": "Data Leakage",
+          "difficulty": "junior",
+          "question": "What is data leakage in a machine learning pipeline, and how do you prevent it during preprocessing and cross-validation?"
+        },
+        {
+          "id": "ml-3",
+          "topic": "Evaluation Metrics",
+          "difficulty": "junior",
+          "question": "Why can accuracy be misleading on an imbalanced classification dataset, and when would you choose precision, recall, or F1-score instead?"
+        },
+        {
+          "id": "ml-4",
+          "topic": "Bias-Variance Trade-off",
+          "difficulty": "junior",
+          "question": "How would you explain the bias-variance trade-off using a concrete model example like decision trees versus random forests?"
+        },
+        {
+          "id": "ml-5",
+          "topic": "Missing Data & Feature Engineering",
+          "difficulty": "junior",
+          "question": "How do you decide how to handle missing values and encode categorical features for tree-based models versus linear models?"
+        },
+        {
+          "id": "ml-6",
+          "topic": "Feature Scaling",
+          "difficulty": "junior",
+          "question": "Which machine learning algorithms are sensitive to feature scaling, and when would you choose standardization over min-max scaling?"
+        },
+        {
+          "id": "ml-7",
+          "topic": "Cross-Validation",
+          "difficulty": "intermediate",
+          "question": "When would you use stratified k-fold or time-series split cross-validation instead of standard k-fold?"
+        },
+        {
+          "id": "ml-8",
+          "topic": "Neural Network Training",
+          "difficulty": "intermediate",
+          "question": "Walk through what happens during one training step of a neural network in PyTorch, and how you debug a loss that stops decreasing."
+        },
+        {
+          "id": "ml-9",
+          "topic": "Hyperparameter Tuning",
+          "difficulty": "junior",
+          "question": "How do you compare grid search, random search, and more informed tuning strategies when optimizing model hyperparameters?"
+        },
+        {
+          "id": "ml-10",
+          "topic": "Model Debugging",
+          "difficulty": "intermediate",
+          "question": "How would you investigate a model whose offline validation score is strong but whose predictions look wrong on a specific slice of real users?"
+        }
+      ]
+    },
+    {
+      "id": "ai-engineer",
+      "title": "AI / LLM Engineer",
+      "description": "LLMs, RAG pipelines, embeddings, vector databases, prompting, evaluation, and AI APIs.",
+      "skills": ["LLMs", "RAG", "embeddings", "FAISS", "LangChain", "FastAPI", "prompt engineering", "evaluation"],
+      "questions": [
+        {
+          "id": "ai-1",
+          "topic": "Chunking & Retrieval",
+          "difficulty": "junior",
+          "question": "In a RAG pipeline, how do you choose chunk size and chunk overlap, and what trade-offs come from making chunks too small or too large?"
+        },
+        {
+          "id": "ai-2",
+          "topic": "Vector Search",
+          "difficulty": "junior",
+          "question": "How do dense embeddings and cosine similarity work in a vector database like FAISS, and when would you combine them with keyword search (hybrid search)?"
+        },
+        {
+          "id": "ai-3",
+          "topic": "Hallucinations & Grounding",
+          "difficulty": "junior",
+          "question": "What strategies do you use to reduce hallucinations in an LLM application that must answer strictly from retrieved documents?"
+        },
+        {
+          "id": "ai-4",
+          "topic": "RAG Evaluation",
+          "difficulty": "intermediate",
+          "question": "How would you evaluate a RAG system separately for retrieval quality versus answer generation quality?"
+        },
+        {
+          "id": "ai-5",
+          "topic": "Reranking & Context Window",
+          "difficulty": "intermediate",
+          "question": "If the right document is in your top 20 retrieved chunks but the LLM still answers poorly, how would you improve ranking and prompt assembly?"
+        },
+        {
+          "id": "ai-6",
+          "topic": "Prompt Injection & Safety",
+          "difficulty": "intermediate",
+          "question": "What is prompt injection in a RAG or tool-using AI app, and what defenses would you add around untrusted retrieved content?"
+        },
+        {
+          "id": "ai-7",
+          "topic": "Latency & Cost",
+          "difficulty": "junior",
+          "question": "How would you reduce latency and cost when serving an LLM-powered chatbot behind a FastAPI backend?"
+        },
+        {
+          "id": "ai-8",
+          "topic": "Structured Outputs & Agents",
+          "difficulty": "intermediate",
+          "question": "How do you get reliable structured JSON outputs or tool calls from an LLM and handle invalid responses gracefully?"
+        },
+        {
+          "id": "ai-9",
+          "topic": "Embeddings Selection",
+          "difficulty": "junior",
+          "question": "What factors matter when choosing an embedding model for domain-specific documents, and what happens if you change embedding models later?"
+        },
+        {
+          "id": "ai-10",
+          "topic": "Fine-tuning vs RAG",
+          "difficulty": "junior",
+          "question": "When would you choose RAG over fine-tuning a language model, and when might fine-tuning make more sense?"
+        }
+      ]
+    },
+    {
+      "id": "data-scientist",
+      "title": "Data Scientist",
+      "description": "Experiment design, A/B testing, statistical inference, SQL, EDA, and business modeling.",
+      "skills": ["SQL", "statistics", "Python", "pandas", "A/B testing", "experimentation", "visualization", "ML"],
+      "questions": [
+        {
+          "id": "ds-1",
+          "topic": "A/B Testing",
+          "difficulty": "junior",
+          "question": "How would you design an A/B test to measure whether a new recommendation feature increases user retention?"
+        },
+        {
+          "id": "ds-2",
+          "topic": "Statistical Significance",
+          "difficulty": "junior",
+          "question": "How would you explain a p-value and statistical significance versus practical significance to a non-technical stakeholder?"
+        },
+        {
+          "id": "ds-3",
+          "topic": "SQL Analytics",
+          "difficulty": "junior",
+          "question": "How would you use SQL window functions to compute a 7-day rolling average or rank users by activity within each group?"
+        },
+        {
+          "id": "ds-4",
+          "topic": "EDA & Outliers",
+          "difficulty": "junior",
+          "question": "When exploring a messy dataset with extreme outliers, how do you decide whether to remove, cap, transform, or keep them?"
+        },
+        {
+          "id": "ds-5",
+          "topic": "Correlation vs Causation",
+          "difficulty": "junior",
+          "question": "Suppose data shows users who use feature X churn less. How would you test whether feature X actually causes lower churn?"
+        },
+        {
+          "id": "ds-6",
+          "topic": "Class Imbalance & Thresholds",
+          "difficulty": "intermediate",
+          "question": "How do you choose the probability decision threshold for a churn or fraud model when false positives and false negatives have different costs?"
+        },
+        {
+          "id": "ds-7",
+          "topic": "Multicollinearity",
+          "difficulty": "intermediate",
+          "question": "How does multicollinearity affect linear or logistic regression models, and how do you detect and address it?"
+        },
+        {
+          "id": "ds-8",
+          "topic": "Metric Definition",
+          "difficulty": "junior",
+          "question": "If a key business KPI suddenly drops by 10% overnight, what systematic steps would you take to investigate?"
+        },
+        {
+          "id": "ds-9",
+          "topic": "Sample Size & Power",
+          "difficulty": "intermediate",
+          "question": "What factors determine the required sample size for an experiment, and what happens if you stop an A/B test early?"
+        },
+        {
+          "id": "ds-10",
+          "topic": "Storytelling & Communication",
+          "difficulty": "junior",
+          "question": "Tell me how you would summarize a complex modeling result so product managers can make a clear decision."
+        }
+      ]
+    },
+    {
+      "id": "data-engineer",
+      "title": "Data Engineer",
+      "description": "ETL/ELT pipelines, SQL modeling, data warehouses, partitioning, streaming, and data quality.",
+      "skills": ["SQL", "Python", "ETL", "Airflow", "Spark", "data warehousing", "Docker", "cloud"],
+      "questions": [
+        {
+          "id": "de-1",
+          "topic": "ETL vs ELT",
+          "difficulty": "junior",
+          "question": "What is the difference between ETL and ELT pipelines, and when would you pick one over the other?"
+        },
+        {
+          "id": "de-2",
+          "topic": "Idempotency",
+          "difficulty": "junior",
+          "question": "What does it mean for a data pipeline job to be idempotent, and how do you make daily batch backfills safe to rerun?"
+        },
+        {
+          "id": "de-3",
+          "topic": "Schema & Data Modeling",
+          "difficulty": "junior",
+          "question": "Compare a normalized transactional schema with a star schema used in analytics warehouses."
+        },
+        {
+          "id": "de-4",
+          "topic": "SQL Performance",
+          "difficulty": "intermediate",
+          "question": "How would you diagnose and optimize a slow analytical SQL query joining two large tables?"
+        },
+        {
+          "id": "de-5",
+          "topic": "Partitioning & File Formats",
+          "difficulty": "junior",
+          "question": "Why are columnar formats like Parquet popular in data lakes, and how do you choose good partition keys?"
+        },
+        {
+          "id": "de-6",
+          "topic": "Data Quality",
+          "difficulty": "junior",
+          "question": "What automated checks would you add to a pipeline to catch corrupted, duplicated, or missing upstream data?"
+        },
+        {
+          "id": "de-7",
+          "topic": "Batch vs Streaming",
+          "difficulty": "intermediate",
+          "question": "How do you decide whether a use case needs streaming processing versus scheduled batch processing?"
+        },
+        {
+          "id": "de-8",
+          "topic": "Incremental Loads",
+          "difficulty": "junior",
+          "question": "How do you implement incremental ingestion so you avoid reloading an entire source table on every run?"
+        },
+        {
+          "id": "de-9",
+          "topic": "Orchestration & Retries",
+          "difficulty": "intermediate",
+          "question": "In an orchestrator like Airflow, how do you structure task dependencies, retries, and alerting for failed jobs?"
+        },
+        {
+          "id": "de-10",
+          "topic": "Schema Evolution",
+          "difficulty": "intermediate",
+          "question": "What happens when an upstream producer renames or adds a column, and how do you handle schema evolution safely?"
+        }
+      ]
+    },
+    {
+      "id": "mlops-engineer",
+      "title": "MLOps Engineer",
+      "description": "Model deployment, CI/CD for ML, Docker, experiment tracking, monitoring, and drift detection.",
+      "skills": ["Docker", "CI/CD", "MLflow", "DVC", "FastAPI", "Kubernetes", "monitoring", "Python"],
+      "questions": [
+        {
+          "id": "mlops-1",
+          "topic": "Experiment & Model Tracking",
+          "difficulty": "junior",
+          "question": "How do tools like MLflow and DVC work together to make a machine learning training run reproducible?"
+        },
+        {
+          "id": "mlops-2",
+          "topic": "Model Serving",
+          "difficulty": "junior",
+          "question": "How do you decide between real-time REST API serving (like FastAPI) and batch prediction for a trained model?"
+        },
+        {
+          "id": "mlops-3",
+          "topic": "Containerization",
+          "difficulty": "junior",
+          "question": "What best practices do you follow when writing a Dockerfile for a Python ML inference service?"
+        },
+        {
+          "id": "mlops-4",
+          "topic": "Data & Concept Drift",
+          "difficulty": "junior",
+          "question": "What is the difference between data drift and concept drift, and how would you monitor for them in production?"
+        },
+        {
+          "id": "mlops-5",
+          "topic": "CI/CD for ML",
+          "difficulty": "intermediate",
+          "question": "Beyond standard unit tests, what automated checks and gates should run in a CI/CD pipeline before promoting a new ML model?"
+        },
+        {
+          "id": "mlops-6",
+          "topic": "Rollouts & Rollbacks",
+          "difficulty": "intermediate",
+          "question": "How do shadow deployments and canary releases reduce risk when rolling out a new model version?"
+        },
+        {
+          "id": "mlops-7",
+          "topic": "Training-Serving Skew",
+          "difficulty": "junior",
+          "question": "What causes training-serving skew in ML systems, and how can you prevent feature computation mismatches?"
+        },
+        {
+          "id": "mlops-8",
+          "topic": "Observability",
+          "difficulty": "junior",
+          "question": "Which operational and model-level metrics would you track on a dashboard for a live inference API?"
+        },
+        {
+          "id": "mlops-9",
+          "topic": "Retraining Strategy",
+          "difficulty": "intermediate",
+          "question": "How do you decide whether to retrain a production model on a fixed schedule or based on performance/drift triggers?"
+        },
+        {
+          "id": "mlops-10",
+          "topic": "Resource & Latency Tuning",
+          "difficulty": "intermediate",
+          "question": "If an inference service is too slow or uses too much memory in production, what optimization steps would you try first?"
+        }
+      ]
+    },
+    {
+      "id": "backend-engineer",
+      "title": "Backend Software Engineer",
+      "description": "APIs, databases, authentication, async I/O, caching, testing, and system reliability.",
+      "skills": ["Python", "FastAPI", "REST APIs", "SQL", "PostgreSQL", "Docker", "Redis", "testing"],
+      "questions": [
+        {
+          "id": "be-1",
+          "topic": "REST API Design",
+          "difficulty": "junior",
+          "question": "How do you design clean REST endpoints, choose HTTP methods and status codes, and validate request payloads?"
+        },
+        {
+          "id": "be-2",
+          "topic": "Databases & Indexing",
+          "difficulty": "junior",
+          "question": "How does a database index speed up reads, and what are the trade-offs of adding too many indexes?"
+        },
+        {
+          "id": "be-3",
+          "topic": "Transactions & Consistency",
+          "difficulty": "intermediate",
+          "question": "What are database transactions and ACID properties? Give an example where missing a transaction causes a bug."
+        },
+        {
+          "id": "be-4",
+          "topic": "Authentication & Security",
+          "difficulty": "junior",
+          "question": "Compare session-based authentication with JWT tokens, and mention key security risks to watch out for."
+        },
+        {
+          "id": "be-5",
+          "topic": "Async & Concurrency",
+          "difficulty": "intermediate",
+          "question": "In Python/FastAPI, when should you use async/await versus thread pools or background task queues?"
+        },
+        {
+          "id": "be-6",
+          "topic": "Caching",
+          "difficulty": "junior",
+          "question": "Where would you introduce caching (like Redis) in a backend API, and how do you handle cache invalidation?"
+        },
+        {
+          "id": "be-7",
+          "topic": "Error Handling & Retries",
+          "difficulty": "junior",
+          "question": "How should a backend service handle timeouts, rate limits, and transient errors when calling an external API?"
+        },
+        {
+          "id": "be-8",
+          "topic": "Testing",
+          "difficulty": "junior",
+          "question": "How do you balance unit tests, integration tests, and mocking external services in a backend repository?"
+        },
+        {
+          "id": "be-9",
+          "topic": "N+1 Queries",
+          "difficulty": "intermediate",
+          "question": "What is the N+1 query problem when fetching related records, and how do you detect and fix it?"
+        },
+        {
+          "id": "be-10",
+          "topic": "Pagination & Large Payloads",
+          "difficulty": "junior",
+          "question": "How do offset pagination and cursor-based pagination compare for large, frequently updated tables?"
+        }
+      ]
+    },
+    {
+      "id": "frontend-engineer",
+      "title": "Frontend Software Engineer",
+      "description": "React, JavaScript/TypeScript, state management, API integration, performance, and accessibility.",
+      "skills": ["React", "JavaScript", "TypeScript", "CSS", "HTML", "REST APIs", "accessibility", "performance"],
+      "questions": [
+        {
+          "id": "fe-1",
+          "topic": "React State & Effects",
+          "difficulty": "junior",
+          "question": "How do you decide what belongs in React state, what should be derived during render, and when to use useEffect?"
+        },
+        {
+          "id": "fe-2",
+          "topic": "Rendering & Keys",
+          "difficulty": "junior",
+          "question": "Why are stable keys important when rendering lists in React, and what bugs occur when using array indexes as keys?"
+        },
+        {
+          "id": "fe-3",
+          "topic": "Async UI & Error Handling",
+          "difficulty": "junior",
+          "question": "How do you handle loading states, failed fetch requests, and stale responses (race conditions) in a React component?"
+        },
+        {
+          "id": "fe-4",
+          "topic": "CSS Layout",
+          "difficulty": "junior",
+          "question": "When do you choose CSS Grid over Flexbox for a responsive layout, and how do you keep mobile layouts clean?"
+        },
+        {
+          "id": "fe-5",
+          "topic": "Accessibility",
+          "difficulty": "junior",
+          "question": "What practical accessibility checks do you build into forms, buttons, modals, and dynamic error alerts?"
+        },
+        {
+          "id": "fe-6",
+          "topic": "Performance",
+          "difficulty": "intermediate",
+          "question": "How would you diagnose and fix a React page that feels sluggish when typing in an input or filtering a large list?"
+        },
+        {
+          "id": "fe-7",
+          "topic": "JavaScript Event Loop",
+          "difficulty": "junior",
+          "question": "Explain how promises, async/await, and the browser event loop coordinate asynchronous code."
+        },
+        {
+          "id": "fe-8",
+          "topic": "Browser Storage & CORS",
+          "difficulty": "junior",
+          "question": "What causes CORS errors in local development, and how do localStorage, sessionStorage, and cookies differ?"
+        },
+        {
+          "id": "fe-9",
+          "topic": "Component Design",
+          "difficulty": "junior",
+          "question": "How do you decide when to split a React component into smaller components or extract a custom hook?"
+        },
+        {
+          "id": "fe-10",
+          "topic": "Forms & Validation",
+          "difficulty": "junior",
+          "question": "How do controlled and uncontrolled inputs differ in React, and how do you handle file uploads cleanly?"
+        }
+      ]
+    },
+    {
+      "id": "fullstack-engineer",
+      "title": "Full-Stack Software Engineer",
+      "description": "End-to-end web architecture across React frontends, REST APIs, databases, and deployment.",
+      "skills": ["React", "JavaScript", "Python", "FastAPI", "SQL", "REST APIs", "Docker", "Git"],
+      "questions": [
+        {
+          "id": "fs-1",
+          "topic": "End-to-End Request Flow",
+          "difficulty": "junior",
+          "question": "Walk through what happens from the moment a user submits a form in a React app to when the data is saved in the database and reflected in the UI."
+        },
+        {
+          "id": "fs-2",
+          "topic": "API Contract & Validation",
+          "difficulty": "junior",
+          "question": "Why should you validate input on both the frontend and the backend, and how do you keep API response shapes consistent?"
+        },
+        {
+          "id": "fs-3",
+          "topic": "State & Persistence",
+          "difficulty": "junior",
+          "question": "How do you decide whether user data should live in React state, localStorage, or a backend database?"
+        },
+        {
+          "id": "fs-4",
+          "topic": "File Uploads",
+          "difficulty": "junior",
+          "question": "How do you design a safe end-to-end file upload feature covering validation, size limits, storage, and error feedback?"
+        },
+        {
+          "id": "fs-5",
+          "topic": "Authentication Flow",
+          "difficulty": "intermediate",
+          "question": "How would you implement user authentication across a React SPA and a backend API while keeping tokens secure?"
+        },
+        {
+          "id": "fs-6",
+          "topic": "Debugging Across Stack",
+          "difficulty": "junior",
+          "question": "If a button click appears to do nothing on a deployed web app, how do you narrow down whether the bug is in the frontend, network, API, or database?"
+        },
+        {
+          "id": "fs-7",
+          "topic": "Database Schema Changes",
+          "difficulty": "intermediate",
+          "question": "How do you roll out a database schema change safely without breaking an already-running frontend or API?"
+        },
+        {
+          "id": "fs-8",
+          "topic": "Performance & Caching",
+          "difficulty": "intermediate",
+          "question": "If an app feels slow to load its dashboard, how do you measure where the bottleneck is between the browser, API, and database?"
+        },
+        {
+          "id": "fs-9",
+          "topic": "CORS & Environments",
+          "difficulty": "junior",
+          "question": "How do you manage environment-specific API URLs and CORS settings between local development and production?"
+        },
+        {
+          "id": "fs-10",
+          "topic": "Deployment & CI",
+          "difficulty": "junior",
+          "question": "Walk through how you would containerize, test, and deploy a full-stack React + FastAPI app."
+        }
+      ]
+    }
+  ]
+}
