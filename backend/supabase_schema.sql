@@ -28,7 +28,27 @@ create table if not exists public.interview_reports (
 create index if not exists idx_interview_reports_user_created
     on public.interview_reports (user_id, created_at desc);
 
+create table if not exists public.interview_sessions (
+    session_id text primary key,
+    user_id text,
+    job_id text not null,
+    job_title text not null,
+    job_description text not null default '',
+    cv_file_name text,
+    cv_text text not null,
+    messages jsonb not null default '[]'::jsonb,
+    used_question_ids jsonb not null default '[]'::jsonb,
+    report_id text,
+    report_message_count integer not null default 0,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_interview_sessions_updated
+    on public.interview_sessions (updated_at desc);
+
 -- Enable Row Level Security (the backend connects with SUPABASE_SERVICE_ROLE_KEY,
 -- which bypasses RLS safely on the server side only).
 alter table public.profile_cvs enable row level security;
 alter table public.interview_reports enable row level security;
+alter table public.interview_sessions enable row level security;

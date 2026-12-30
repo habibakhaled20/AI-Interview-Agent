@@ -1,4 +1,5 @@
 
+from datetime import datetime, timezone
 from io import BytesIO
 from pathlib import Path
 import re
@@ -25,6 +26,11 @@ from app.reports import (
     list_reports,
     save_report,
 )
+from app.supabase_client import (
+    is_supabase_enabled,
+    supabase_select,
+    supabase_upsert,
+)
 
 
 router = APIRouter(
@@ -34,8 +40,64 @@ router = APIRouter(
 
 WORD_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 
-# Temporary interview storage
+# In-memory session fallback when Supabase is not configured
 interviews = {}
+
+
+def _load_session(session_id: str) -> dict | None:
+    if is_supabase_enabled():
+        rows = supabase_select(
+            "interview_sessions",
+            {
+                "select": (
+                    "session_id,user_id,job_id,job_title,job_description,"
+                    "cv_file_name,cv_text,messages,used_question_ids,"
+                    "report_id,report_message_count"
+                ),
+                "session_id": f"eq.{session_id}",
+                "limit": "1",
+            },
+        )
+        if not rows:
+            return None
+        row = rows[0]
+        return {
+            "messages": list(row.get("messages") or []),
+            "cv_text": row.get("cv_text") or "",
+            "cv_file_name": row.get("cv_file_name"),
+            "job_id": row.get("job_id") or "",
+            "job_title": row.get("job_title") or "",
+            "job_description": row.get("job_description") or "",
+            "used_question_ids": set(row.get("used_question_ids") or []),
+            "user_id": row.get("user_id"),
+            "report_id": row.get("report_id"),
+            "report_message_count": int(row.get("report_message_count") or 0),
+        }
+    return interviews.get(session_id)
+
+
+def _save_session(session_id: str, session: dict) -> None:
+    if is_supabase_enabled():
+        supabase_upsert(
+            "interview_sessions",
+            {
+                "session_id": session_id,
+                "user_id": session.get("user_id"),
+                "job_id": session.get("job_id") or "",
+                "job_title": session.get("job_title") or "",
+                "job_description": session.get("job_description") or "",
+                "cv_file_name": session.get("cv_file_name"),
+                "cv_text": session.get("cv_text") or "",
+                "messages": list(session.get("messages") or []),
+                "used_question_ids": sorted(session.get("used_question_ids") or []),
+                "report_id": session.get("report_id"),
+                "report_message_count": int(session.get("report_message_count") or 0),
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            },
+            on_conflict="session_id",
+        )
+        return
+    interviews[session_id] = session
 
 
 def clean_cv_text(text: str) -> str:
@@ -255,18 +317,21 @@ async def start_interview(
         })
 
         # Save conversation, job role, RAG tracking, and CV for this session
-        interviews[session_id] = {
-            "messages": messages,
-            "cv_text": cv_text,
-            "cv_file_name": cv_file_name,
-            "job_id": job["id"],
-            "job_title": job["title"],
-            "job_description": job["description"],
-            "used_question_ids": used_question_ids,
-            "user_id": user_id,
-            "report_id": None,
-            "report_message_count": 0,
-        }
+        _save_session(
+            session_id,
+            {
+                "messages": messages,
+                "cv_text": cv_text,
+                "cv_file_name": cv_file_name,
+                "job_id": job["id"],
+                "job_title": job["title"],
+                "job_description": job["description"],
+                "used_question_ids": used_question_ids,
+                "user_id": user_id,
+                "report_id": None,
+                "report_message_count": 0,
+            },
+        )
 
         return InterviewResponse(
             session_id=session_id,
@@ -291,7 +356,8 @@ async def submit_answer(
     request: InterviewMessage
 ):
 
-    if session_id not in interviews:
+    interview = _load_session(session_id)
+    if interview is None:
         raise HTTPException(
             status_code=404,
             detail="Interview session not found"
@@ -303,8 +369,6 @@ async def submit_answer(
             status_code=400,
             detail="Please enter an answer before sending."
         )
-
-    interview = interviews[session_id]
 
     messages = interview["messages"]
     cv_text = interview["cv_text"]
@@ -347,6 +411,7 @@ async def submit_answer(
             "role": "assistant",
             "content": ai_response
         })
+        _save_session(session_id, interview)
 
         return InterviewResponse(
             session_id=session_id,
@@ -374,13 +439,13 @@ async def create_interview_report(
     session_id: str,
     x_profile_id: str | None = Header(default=None),
 ):
-    if session_id not in interviews:
+    interview = _load_session(session_id)
+    if interview is None:
         raise HTTPException(
             status_code=404,
             detail="Interview session not found."
         )
 
-    interview = interviews[session_id]
     messages = interview["messages"]
     qa_pairs = build_qa_pairs(messages)
 
@@ -424,5 +489,6 @@ async def create_interview_report(
 
     interview["report_id"] = saved["report_id"]
     interview["report_message_count"] = len(qa_pairs)
+    _save_session(session_id, interview)
 
     return InterviewReport(**saved)
