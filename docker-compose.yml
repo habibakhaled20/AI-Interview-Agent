@@ -15,6 +15,8 @@ services:
       OLLAMA_EMBED_TIMEOUT: "${OLLAMA_EMBED_TIMEOUT:-15}"
       INTERVIEWIQ_PROFILE_DB: /data/profiles.sqlite3
       RAG_CACHE_PATH: /data/rag_embeddings_cache.json
+      SUPABASE_URL: "${SUPABASE_URL:-}"
+      SUPABASE_SERVICE_ROLE_KEY: "${SUPABASE_SERVICE_ROLE_KEY:-}"
       CORS_ORIGINS: "${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost,http://127.0.0.1}"
     extra_hosts:
       - "host.docker.internal:host-gateway"

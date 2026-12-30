@@ -7,6 +7,12 @@ from typing import Any
 from uuid import uuid4
 
 from app import profile as profile_module
+from app.supabase_client import (
+    is_supabase_enabled,
+    supabase_delete,
+    supabase_insert,
+    supabase_select,
+)
 
 DEFAULT_DIMENSIONS = [
     ("Technical Accuracy", "Correctness of core concepts and terminology."),
@@ -369,6 +375,27 @@ def save_report(
         "generation_mode": generation_mode,
     }
 
+    if is_supabase_enabled():
+        supabase_insert(
+            "interview_reports",
+            {
+                "report_id": report_id,
+                "user_id": user_id,
+                "session_id": session_id,
+                "job_id": job_id,
+                "job_title": job_title,
+                "cv_file_name": cv_file_name,
+                "created_at": created_at,
+                "questions_answered": questions_answered,
+                "overall_score": full_report["overall_score"],
+                "readiness_level": full_report["readiness_level"],
+                "summary": full_report["summary"],
+                "generation_mode": generation_mode,
+                "report_json": full_report,
+            },
+        )
+        return full_report
+
     with closing(_connect_db()) as connection, connection:
         connection.execute(
             """INSERT INTO interview_reports (
@@ -397,6 +424,20 @@ def save_report(
 
 
 def list_reports(user_id: str) -> list[dict]:
+    if is_supabase_enabled():
+        return supabase_select(
+            "interview_reports",
+            {
+                "select": (
+                    "report_id,session_id,job_id,job_title,cv_file_name,"
+                    "created_at,questions_answered,overall_score,readiness_level,"
+                    "summary,generation_mode"
+                ),
+                "user_id": f"eq.{user_id}",
+                "order": "created_at.desc",
+            },
+        )
+
     with closing(_connect_db()) as connection, connection:
         rows = connection.execute(
             """SELECT report_id, session_id, job_id, job_title, cv_file_name,
@@ -411,6 +452,22 @@ def list_reports(user_id: str) -> list[dict]:
 
 
 def get_report(report_id: str, user_id: str | None = None) -> dict | None:
+    if is_supabase_enabled():
+        params = {
+            "select": "report_json",
+            "report_id": f"eq.{report_id}",
+            "limit": "1",
+        }
+        if user_id:
+            params["user_id"] = f"eq.{user_id}"
+        rows = supabase_select("interview_reports", params)
+        if not rows:
+            return None
+        payload = rows[0].get("report_json")
+        if isinstance(payload, str):
+            return json.loads(payload)
+        return payload if isinstance(payload, dict) else None
+
     with closing(_connect_db()) as connection, connection:
         if user_id:
             row = connection.execute(
@@ -428,6 +485,16 @@ def get_report(report_id: str, user_id: str | None = None) -> dict | None:
 
 
 def delete_report(report_id: str, user_id: str) -> bool:
+    if is_supabase_enabled():
+        deleted_count = supabase_delete(
+            "interview_reports",
+            {
+                "report_id": f"eq.{report_id}",
+                "user_id": f"eq.{user_id}",
+            },
+        )
+        return deleted_count > 0
+
     with closing(_connect_db()) as connection, connection:
         cursor = connection.execute(
             "DELETE FROM interview_reports WHERE report_id = ? AND user_id = ?",
