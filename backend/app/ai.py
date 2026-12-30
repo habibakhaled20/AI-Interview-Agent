@@ -70,10 +70,6 @@ def get_llm_config() -> dict:
     }
 
 
-def is_cloud_llm_configured() -> bool:
-    return get_llm_config()["provider"] != "ollama"
-
-
 async def _call_chat_completion(
     messages: list[dict],
     *,
