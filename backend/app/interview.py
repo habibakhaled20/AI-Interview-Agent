@@ -27,7 +27,6 @@ from app.reports import (
     save_report,
 )
 from app.supabase_client import (
-    is_supabase_enabled,
     supabase_select,
     supabase_upsert,
 )
@@ -40,64 +39,56 @@ router = APIRouter(
 
 WORD_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 
-# In-memory session fallback when Supabase is not configured
-interviews = {}
-
 
 def _load_session(session_id: str) -> dict | None:
-    if is_supabase_enabled():
-        rows = supabase_select(
-            "interview_sessions",
-            {
-                "select": (
-                    "session_id,user_id,job_id,job_title,job_description,"
-                    "cv_file_name,cv_text,messages,used_question_ids,"
-                    "report_id,report_message_count"
-                ),
-                "session_id": f"eq.{session_id}",
-                "limit": "1",
-            },
-        )
-        if not rows:
-            return None
-        row = rows[0]
-        return {
-            "messages": list(row.get("messages") or []),
-            "cv_text": row.get("cv_text") or "",
-            "cv_file_name": row.get("cv_file_name"),
-            "job_id": row.get("job_id") or "",
-            "job_title": row.get("job_title") or "",
-            "job_description": row.get("job_description") or "",
-            "used_question_ids": set(row.get("used_question_ids") or []),
-            "user_id": row.get("user_id"),
-            "report_id": row.get("report_id"),
-            "report_message_count": int(row.get("report_message_count") or 0),
-        }
-    return interviews.get(session_id)
+    rows = supabase_select(
+        "interview_sessions",
+        {
+            "select": (
+                "session_id,user_id,job_id,job_title,job_description,"
+                "cv_file_name,cv_text,messages,used_question_ids,"
+                "report_id,report_message_count"
+            ),
+            "session_id": f"eq.{session_id}",
+            "limit": "1",
+        },
+    )
+    if not rows:
+        return None
+    row = rows[0]
+    return {
+        "messages": list(row.get("messages") or []),
+        "cv_text": row.get("cv_text") or "",
+        "cv_file_name": row.get("cv_file_name"),
+        "job_id": row.get("job_id") or "",
+        "job_title": row.get("job_title") or "",
+        "job_description": row.get("job_description") or "",
+        "used_question_ids": set(row.get("used_question_ids") or []),
+        "user_id": row.get("user_id"),
+        "report_id": row.get("report_id"),
+        "report_message_count": int(row.get("report_message_count") or 0),
+    }
 
 
 def _save_session(session_id: str, session: dict) -> None:
-    if is_supabase_enabled():
-        supabase_upsert(
-            "interview_sessions",
-            {
-                "session_id": session_id,
-                "user_id": session.get("user_id"),
-                "job_id": session.get("job_id") or "",
-                "job_title": session.get("job_title") or "",
-                "job_description": session.get("job_description") or "",
-                "cv_file_name": session.get("cv_file_name"),
-                "cv_text": session.get("cv_text") or "",
-                "messages": list(session.get("messages") or []),
-                "used_question_ids": sorted(session.get("used_question_ids") or []),
-                "report_id": session.get("report_id"),
-                "report_message_count": int(session.get("report_message_count") or 0),
-                "updated_at": datetime.now(timezone.utc).isoformat(),
-            },
-            on_conflict="session_id",
-        )
-        return
-    interviews[session_id] = session
+    supabase_upsert(
+        "interview_sessions",
+        {
+            "session_id": session_id,
+            "user_id": session.get("user_id"),
+            "job_id": session.get("job_id") or "",
+            "job_title": session.get("job_title") or "",
+            "job_description": session.get("job_description") or "",
+            "cv_file_name": session.get("cv_file_name"),
+            "cv_text": session.get("cv_text") or "",
+            "messages": list(session.get("messages") or []),
+            "used_question_ids": sorted(session.get("used_question_ids") or []),
+            "report_id": session.get("report_id"),
+            "report_message_count": int(session.get("report_message_count") or 0),
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        },
+        on_conflict="session_id",
+    )
 
 
 def clean_cv_text(text: str) -> str:

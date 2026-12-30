@@ -11,8 +11,8 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from app import interview as interview_module
 from app import profile as profile_module
+from app import reports as reports_module
 from app.ai import get_llm_config
 from app.main import app
 from app.rag import _should_skip_ollama_embeddings
@@ -22,10 +22,77 @@ from app.supabase_client import is_supabase_enabled
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch):
-    test_db = tmp_path / "test_profiles.sqlite3"
-    monkeypatch.setattr(profile_module, "DATABASE_PATH", test_db)
-    interview_module.interviews.clear()
+def supabase_store(monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://demo-project.supabase.co")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "sb_secret_dummy_test_key")
+
+    stores = {
+        "profile_cvs": {},
+        "interview_sessions": {},
+        "interview_reports": {},
+    }
+
+    def fake_select(table, params):
+        store = stores[table]
+        if table == "profile_cvs":
+            uid = params["user_id"].removeprefix("eq.")
+            return [store[uid]] if uid in store else []
+        if table == "interview_sessions":
+            sid = params["session_id"].removeprefix("eq.")
+            return [store[sid]] if sid in store else []
+        if table == "interview_reports":
+            if "report_id" in params:
+                rid = params["report_id"].removeprefix("eq.")
+                row = store.get(rid)
+                if not row:
+                    return []
+                if "user_id" in params and row["user_id"] != params["user_id"].removeprefix("eq."):
+                    return []
+                return [{"report_json": row["report_json"]}]
+            uid = params["user_id"].removeprefix("eq.")
+            return [r for r in store.values() if r["user_id"] == uid]
+        return []
+
+    def fake_upsert(table, payload, *, on_conflict=None):
+        key_field = "user_id" if table == "profile_cvs" else "session_id"
+        stores[table][payload[key_field]] = payload
+        return payload
+
+    def fake_insert(table, payload):
+        stores[table][payload["report_id"]] = payload
+        return payload
+
+    def fake_delete(table, params):
+        store = stores[table]
+        if table == "profile_cvs":
+            uid = params["user_id"].removeprefix("eq.")
+            return 1 if store.pop(uid, None) else 0
+        if table == "interview_reports":
+            rid = params["report_id"].removeprefix("eq.")
+            row = store.get(rid)
+            if not row:
+                return 0
+            if "user_id" in params and row["user_id"] != params["user_id"].removeprefix("eq."):
+                return 0
+            store.pop(rid)
+            return 1
+        return 0
+
+    with (
+        patch("app.profile.supabase_select", side_effect=fake_select),
+        patch("app.profile.supabase_upsert", side_effect=fake_upsert),
+        patch("app.profile.supabase_delete", side_effect=fake_delete),
+        patch("app.interview.supabase_select", side_effect=fake_select),
+        patch("app.interview.supabase_upsert", side_effect=fake_upsert),
+        patch("app.reports.supabase_select", side_effect=fake_select),
+        patch("app.reports.supabase_insert", side_effect=fake_insert),
+        patch("app.reports.supabase_delete", side_effect=fake_delete),
+    ):
+        yield stores
+
+
+@pytest.fixture
+def client(supabase_store):
     return TestClient(app)
 
 
@@ -72,7 +139,7 @@ def test_build_qa_pairs():
     assert pairs[1]["answer"] == "Regularization and more data."
 
 
-def test_full_interview_and_report_lifecycle(client):
+def test_full_interview_and_report_lifecycle(client, supabase_store):
     profile_id = str(uuid4())
     fake_cv = BytesIO(b"Python PyTorch machine learning engineer with RAG project experience.")
 
@@ -121,6 +188,7 @@ def test_full_interview_and_report_lifecycle(client):
         )
         assert start.status_code == 200
         session_id = start.json()["session_id"]
+        assert session_id in supabase_store["interview_sessions"]
 
         # Report before answering returns 400
         early_report = client.post(
@@ -142,6 +210,7 @@ def test_full_interview_and_report_lifecycle(client):
             json={"message": "I used dropout, early stopping, and L2 regularization because validation loss diverged."},
         )
         assert ans.status_code == 200
+        assert len(supabase_store["interview_sessions"][session_id]["messages"]) == 3
 
         # Generate report
         rep = client.post(
@@ -203,8 +272,6 @@ def test_llm_provider_resolution_and_rag_skip(monkeypatch):
 
 
 def test_supabase_storage_paths(client, monkeypatch):
-    monkeypatch.setenv("SUPABASE_URL", "https://demo-project.supabase.co")
-    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "sb_secret_dummy_test_key")
     assert is_supabase_enabled() is True
     secret_headers = supabase_headers()
     assert secret_headers["apikey"] == "sb_secret_dummy_test_key"
@@ -214,95 +281,49 @@ def test_supabase_storage_paths(client, monkeypatch):
     jwt_headers = supabase_headers()
     assert jwt_headers["Authorization"] == "Bearer eyJ.legacy.jwt"
 
-    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "test-service-key")
-
     profile_id = str(uuid4())
     pdf_bytes = b"%PDF-1.4\n%test cv\n"
-    cv_store = {}
-    report_store = {}
 
-    def fake_select(table, params):
-        if table == "profile_cvs":
-            uid = params["user_id"].removeprefix("eq.")
-            return [cv_store[uid]] if uid in cv_store else []
-        if table == "interview_reports":
-            if "report_id" in params:
-                rid = params["report_id"].removeprefix("eq.")
-                row = report_store.get(rid)
-                return [{"report_json": row["report_json"]}] if row else []
-            uid = params["user_id"].removeprefix("eq.")
-            return [r for r in report_store.values() if r["user_id"] == uid]
-        return []
+    saved = client.put(
+        "/api/profile/cv",
+        headers={"X-Profile-ID": profile_id},
+        files={"file": ("cv.pdf", BytesIO(pdf_bytes), "application/pdf")},
+    )
+    assert saved.status_code == 200
+    assert saved.json()["cv"]["file_name"] == "cv.pdf"
 
-    def fake_upsert(table, payload, *, on_conflict=None):
-        if table == "profile_cvs":
-            cv_store[payload["user_id"]] = payload
-        return payload
+    fetched = client.get("/api/profile/cv", headers={"X-Profile-ID": profile_id})
+    assert fetched.status_code == 200
+    assert fetched.json()["cv"]["file_name"] == "cv.pdf"
 
-    def fake_insert(table, payload):
-        if table == "interview_reports":
-            report_store[payload["report_id"]] = payload
-        return payload
+    decoded = profile_module.get_saved_cv(profile_id)
+    assert decoded is not None
+    assert decoded["content"] == pdf_bytes
 
-    def fake_delete(table, params):
-        if table == "profile_cvs":
-            uid = params["user_id"].removeprefix("eq.")
-            return 1 if cv_store.pop(uid, None) else 0
-        if table == "interview_reports":
-            rid = params["report_id"].removeprefix("eq.")
-            return 1 if report_store.pop(rid, None) else 0
-        return 0
+    saved_report = reports_module.save_report(
+        user_id=profile_id,
+        session_id="sess-1",
+        job_id="ml-engineer",
+        job_title="Junior Machine Learning Engineer",
+        cv_file_name="cv.pdf",
+        questions_answered=1,
+        report_data={
+            "overall_score": 80,
+            "readiness_level": "Interview Ready",
+            "summary": "Great session.",
+            "dimension_scores": [],
+            "strengths": ["Clear"],
+            "weaknesses": ["Brief"],
+            "improvements": ["Add metrics"],
+            "question_breakdown": [],
+        },
+        generation_mode="ai",
+    )
+    rid = saved_report["report_id"]
+    assert len(reports_module.list_reports(profile_id)) == 1
+    assert reports_module.get_report(rid, user_id=profile_id)["overall_score"] == 80
+    assert reports_module.delete_report(rid, user_id=profile_id) is True
 
-    with (
-        patch("app.profile.supabase_select", side_effect=fake_select),
-        patch("app.profile.supabase_upsert", side_effect=fake_upsert),
-        patch("app.profile.supabase_delete", side_effect=fake_delete),
-        patch("app.reports.supabase_select", side_effect=fake_select),
-        patch("app.reports.supabase_insert", side_effect=fake_insert),
-        patch("app.reports.supabase_delete", side_effect=fake_delete),
-    ):
-        saved = client.put(
-            "/api/profile/cv",
-            headers={"X-Profile-ID": profile_id},
-            files={"file": ("cv.pdf", BytesIO(pdf_bytes), "application/pdf")},
-        )
-        assert saved.status_code == 200
-        assert saved.json()["cv"]["file_name"] == "cv.pdf"
-
-        fetched = client.get("/api/profile/cv", headers={"X-Profile-ID": profile_id})
-        assert fetched.status_code == 200
-        assert fetched.json()["cv"]["file_name"] == "cv.pdf"
-
-        decoded = profile_module.get_saved_cv(profile_id)
-        assert decoded is not None
-        assert decoded["content"] == pdf_bytes
-
-        from app import reports as reports_module
-
-        saved_report = reports_module.save_report(
-            user_id=profile_id,
-            session_id="sess-1",
-            job_id="ml-engineer",
-            job_title="Junior Machine Learning Engineer",
-            cv_file_name="cv.pdf",
-            questions_answered=1,
-            report_data={
-                "overall_score": 80,
-                "readiness_level": "Interview Ready",
-                "summary": "Great session.",
-                "dimension_scores": [],
-                "strengths": ["Clear"],
-                "weaknesses": ["Brief"],
-                "improvements": ["Add metrics"],
-                "question_breakdown": [],
-            },
-            generation_mode="ai",
-        )
-        rid = saved_report["report_id"]
-        assert len(reports_module.list_reports(profile_id)) == 1
-        assert reports_module.get_report(rid, user_id=profile_id)["overall_score"] == 80
-        assert reports_module.delete_report(rid, user_id=profile_id) is True
-
-        removed = client.delete("/api/profile/cv", headers={"X-Profile-ID": profile_id})
-        assert removed.status_code == 200
-        assert client.get("/api/profile/cv", headers={"X-Profile-ID": profile_id}).json()["cv"] is None
+    removed = client.delete("/api/profile/cv", headers={"X-Profile-ID": profile_id})
+    assert removed.status_code == 200
+    assert client.get("/api/profile/cv", headers={"X-Profile-ID": profile_id}).json()["cv"] is None

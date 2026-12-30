@@ -1,14 +1,10 @@
-from contextlib import closing
 from datetime import datetime, timezone
 import json
 import re
-import sqlite3
 from typing import Any
 from uuid import uuid4
 
-from app import profile as profile_module
 from app.supabase_client import (
-    is_supabase_enabled,
     supabase_delete,
     supabase_insert,
     supabase_select,
@@ -38,35 +34,6 @@ def readiness_label(score: int) -> str:
     if score >= 50:
         return "Developing"
     return "Needs Practice"
-
-
-def _connect_db() -> sqlite3.Connection:
-    db_path = profile_module.DATABASE_PATH
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-    connection = sqlite3.connect(db_path)
-    connection.row_factory = sqlite3.Row
-    connection.execute(
-        """CREATE TABLE IF NOT EXISTS interview_reports (
-            report_id TEXT PRIMARY KEY,
-            user_id TEXT NOT NULL,
-            session_id TEXT NOT NULL,
-            job_id TEXT NOT NULL,
-            job_title TEXT NOT NULL,
-            cv_file_name TEXT,
-            created_at TEXT NOT NULL,
-            questions_answered INTEGER NOT NULL,
-            overall_score INTEGER NOT NULL,
-            readiness_level TEXT NOT NULL,
-            summary TEXT NOT NULL,
-            generation_mode TEXT NOT NULL,
-            report_json TEXT NOT NULL
-        )"""
-    )
-    connection.execute(
-        "CREATE INDEX IF NOT EXISTS idx_interview_reports_user_created "
-        "ON interview_reports (user_id, created_at DESC)"
-    )
-    return connection
 
 
 def build_qa_pairs(messages: list[dict]) -> list[dict]:
@@ -375,129 +342,65 @@ def save_report(
         "generation_mode": generation_mode,
     }
 
-    if is_supabase_enabled():
-        supabase_insert(
-            "interview_reports",
-            {
-                "report_id": report_id,
-                "user_id": user_id,
-                "session_id": session_id,
-                "job_id": job_id,
-                "job_title": job_title,
-                "cv_file_name": cv_file_name,
-                "created_at": created_at,
-                "questions_answered": questions_answered,
-                "overall_score": full_report["overall_score"],
-                "readiness_level": full_report["readiness_level"],
-                "summary": full_report["summary"],
-                "generation_mode": generation_mode,
-                "report_json": full_report,
-            },
-        )
-        return full_report
-
-    with closing(_connect_db()) as connection, connection:
-        connection.execute(
-            """INSERT INTO interview_reports (
-                report_id, user_id, session_id, job_id, job_title, cv_file_name,
-                created_at, questions_answered, overall_score, readiness_level,
-                summary, generation_mode, report_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (
-                report_id,
-                user_id,
-                session_id,
-                job_id,
-                job_title,
-                cv_file_name,
-                created_at,
-                questions_answered,
-                full_report["overall_score"],
-                full_report["readiness_level"],
-                full_report["summary"],
-                generation_mode,
-                json.dumps(full_report),
-            ),
-        )
-
+    supabase_insert(
+        "interview_reports",
+        {
+            "report_id": report_id,
+            "user_id": user_id,
+            "session_id": session_id,
+            "job_id": job_id,
+            "job_title": job_title,
+            "cv_file_name": cv_file_name,
+            "created_at": created_at,
+            "questions_answered": questions_answered,
+            "overall_score": full_report["overall_score"],
+            "readiness_level": full_report["readiness_level"],
+            "summary": full_report["summary"],
+            "generation_mode": generation_mode,
+            "report_json": full_report,
+        },
+    )
     return full_report
 
 
 def list_reports(user_id: str) -> list[dict]:
-    if is_supabase_enabled():
-        return supabase_select(
-            "interview_reports",
-            {
-                "select": (
-                    "report_id,session_id,job_id,job_title,cv_file_name,"
-                    "created_at,questions_answered,overall_score,readiness_level,"
-                    "summary,generation_mode"
-                ),
-                "user_id": f"eq.{user_id}",
-                "order": "created_at.desc",
-            },
-        )
-
-    with closing(_connect_db()) as connection, connection:
-        rows = connection.execute(
-            """SELECT report_id, session_id, job_id, job_title, cv_file_name,
-                      created_at, questions_answered, overall_score, readiness_level,
-                      summary, generation_mode
-               FROM interview_reports
-               WHERE user_id = ?
-               ORDER BY created_at DESC""",
-            (user_id,),
-        ).fetchall()
-    return [dict(row) for row in rows]
+    return supabase_select(
+        "interview_reports",
+        {
+            "select": (
+                "report_id,session_id,job_id,job_title,cv_file_name,"
+                "created_at,questions_answered,overall_score,readiness_level,"
+                "summary,generation_mode"
+            ),
+            "user_id": f"eq.{user_id}",
+            "order": "created_at.desc",
+        },
+    )
 
 
 def get_report(report_id: str, user_id: str | None = None) -> dict | None:
-    if is_supabase_enabled():
-        params = {
-            "select": "report_json",
-            "report_id": f"eq.{report_id}",
-            "limit": "1",
-        }
-        if user_id:
-            params["user_id"] = f"eq.{user_id}"
-        rows = supabase_select("interview_reports", params)
-        if not rows:
-            return None
-        payload = rows[0].get("report_json")
-        if isinstance(payload, str):
-            return json.loads(payload)
-        return payload if isinstance(payload, dict) else None
-
-    with closing(_connect_db()) as connection, connection:
-        if user_id:
-            row = connection.execute(
-                "SELECT report_json FROM interview_reports WHERE report_id = ? AND user_id = ?",
-                (report_id, user_id),
-            ).fetchone()
-        else:
-            row = connection.execute(
-                "SELECT report_json FROM interview_reports WHERE report_id = ?",
-                (report_id,),
-            ).fetchone()
-    if row is None:
+    params = {
+        "select": "report_json",
+        "report_id": f"eq.{report_id}",
+        "limit": "1",
+    }
+    if user_id:
+        params["user_id"] = f"eq.{user_id}"
+    rows = supabase_select("interview_reports", params)
+    if not rows:
         return None
-    return json.loads(row["report_json"])
+    payload = rows[0].get("report_json")
+    if isinstance(payload, str):
+        return json.loads(payload)
+    return payload if isinstance(payload, dict) else None
 
 
 def delete_report(report_id: str, user_id: str) -> bool:
-    if is_supabase_enabled():
-        deleted_count = supabase_delete(
-            "interview_reports",
-            {
-                "report_id": f"eq.{report_id}",
-                "user_id": f"eq.{user_id}",
-            },
-        )
-        return deleted_count > 0
-
-    with closing(_connect_db()) as connection, connection:
-        cursor = connection.execute(
-            "DELETE FROM interview_reports WHERE report_id = ? AND user_id = ?",
-            (report_id, user_id),
-        )
-        return cursor.rowcount > 0
+    deleted_count = supabase_delete(
+        "interview_reports",
+        {
+            "report_id": f"eq.{report_id}",
+            "user_id": f"eq.{user_id}",
+        },
+    )
+    return deleted_count > 0

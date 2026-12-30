@@ -33,7 +33,11 @@ def _headers(extra: dict[str, str] | None = None) -> dict[str, str]:
 
 
 def _table_url(table: str) -> str:
-    url, _ = get_supabase_config()
+    url, key = get_supabase_config()
+    if not url or not key:
+        raise RuntimeError(
+            "Supabase is not configured. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY."
+        )
     return f"{url}/rest/v1/{table}"
 
 

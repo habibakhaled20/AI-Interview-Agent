@@ -3,7 +3,6 @@ FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PORT=8000 \
-    INTERVIEWIQ_PROFILE_DB=/data/profiles.sqlite3 \
     RAG_CACHE_PATH=/data/rag_embeddings_cache.json \
     OLLAMA_MODEL=gemma3:4b \
     OLLAMA_EMBED_MODEL=nomic-embed-text:latest

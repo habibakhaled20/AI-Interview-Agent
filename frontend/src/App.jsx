@@ -5,7 +5,6 @@ import Landing from "./pages/Landing.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import Interviews from "./pages/Interviews.jsx";
 import Profile from "./pages/Profile.jsx";
-import Skills from "./pages/Skills.jsx";
 import Progress from "./pages/Progress.jsx";
 import { getUserName } from "./api.js";
 
@@ -21,7 +20,6 @@ export default function App() {
       <Route path="/dashboard" element={<RequireName><Dashboard /></RequireName>} />
       <Route path="/interviews" element={<RequireName><Interviews /></RequireName>} />
       <Route path="/profile" element={<RequireName><Profile /></RequireName>} />
-      <Route path="/skills" element={<RequireName><Skills /></RequireName>} />
       <Route path="/progress" element={<RequireName><Progress /></RequireName>} />
 
       <Route path="*" element={<Navigate to="/" replace />} />

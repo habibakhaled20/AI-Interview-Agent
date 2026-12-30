@@ -10,7 +10,7 @@ An adaptive AI technical interview coach featuring CV parsing, role-specific RAG
 - **Role-Specific RAG Pipeline:** 80 curated interview questions across 8 engineering/AI roles (`backend/data/job_questions.json`). Uses Ollama vector embeddings (`nomic-embed-text:latest`) with cosine similarity and disk/memory caching when configured, and automatically switches to keyword scoring on cloud LLM deployments or when embeddings are unavailable.
 - **Adaptive Multi-Turn Interviewer:** Builds prompts from `system_prompt.txt`, the target job role, extracted CV text, retrieved RAG questions, and conversation history without repeating already-used question IDs.
 - **Multi-Provider LLM Routing:** Automatically resolves between **Groq**, **Gemini**, any **OpenAI-compatible endpoint**, or local **Ollama**.
-- **Serverless-Safe Session Persistence:** Active interview sessions persist in Supabase (`public.interview_sessions`) when configured, preventing `404` session drops across serverless cold starts or multiple instances. Falls back to in-memory storage for single-worker local dev.
+- **Supabase-Only Persistence:** All profile CVs, active interview sessions, and completed feedback reports are stored in **Supabase Postgres** (`profile_cvs`, `interview_sessions`, `interview_reports`) with Row Level Security (RLS) enabled—no local SQLite database required.
 - **Structured Feedback Reports:** Generates a full post-interview evaluation containing:
   - Overall score (`0–100`) and readiness level (`Strong Hire Ready`, `Interview Ready`, `Developing`, `Needs Practice`)
   - Executive summary
@@ -76,7 +76,7 @@ sequenceDiagram
     participant API as FastAPI (interview.py)
     participant RAG as RAG Engine (rag.py)
     participant LLM as LLM (ai.py)
-    participant DB as Supabase / SQLite
+    participant DB as Supabase Postgres
 
     U->>FE: Choose role + upload CV (or use saved CV)
     FE->>API: POST /api/interview/start (X-Profile-ID)
@@ -118,7 +118,6 @@ sequenceDiagram
 | `/profile` | `Profile.jsx` | `RequireName` | Upload, inspect, replace, or delete default PDF/DOCX CV (`profile_cvs`) |
 | `/interviews` | `Interviews.jsx` | `RequireName` | Select job role, attach/reuse CV, live interview chat, finish & view report |
 | `/progress` | `Progress.jsx` | `RequireName` | KPI summary cards, saved reports list, full report modal/view, `.md` export, print/PDF, delete |
-| `/skills` | `Skills.jsx` | `RequireName` | Skills view |
 
 ### 3. CV Parsing Pipeline (`backend/app/interview.py` & `profile.py`)
 1. Validates file size (`<= 5 MB`) and extension (`.pdf`, `.docx` for saved profile CVs; also `.txt`, `.md` for per-session uploads).
@@ -167,7 +166,7 @@ flowchart TD
 
 ### 6. Database Persistence (`backend/supabase_schema.sql` & `supabase_client.py`)
 
-When `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are set, all three tables are stored in **Supabase Postgres** via PostgREST (otherwise the backend falls back to local SQLite + in-memory sessions):
+All three tables live in **Supabase Postgres** and are accessed server-side via PostgREST (`SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`):
 
 | Table | Primary Key | Key Columns & Purpose |
 | --- | --- | --- |
@@ -211,10 +210,12 @@ Summary of changes implemented and verified for the **Vercel + Supabase** deploy
 
 8. **Codebase audit & cleanup:**
    - Removed unused legacy/duplicate frontend files (`frontend/app.js`, `frontend/styles.css`, `frontend/favicon.svg`, `frontend/hero-desk.jpg`, `frontend/hero-landing.jpg`, `frontend/public/hero-clipboard.jpg`, empty `frontend/staticwebapp.config.json`).
+   - Removed unused `frontend/src/pages/Skills.jsx` stub (and `/skills` route), `Modelfile`, `render.yaml`, and superseded `frontend/vercel.json`.
+   - Removed SQLite fallback code (`sqlite3`, `profiles.sqlite3`, `INTERVIEWIQ_PROFILE_DB`) and in-memory session fallback so the backend is cleanly **Supabase-only**, and updated `backend/tests/test_api.py` to mock Supabase directly.
    - Removed unused helper `is_cloud_llm_configured()` from `backend/app/ai.py`.
    - Confirmed all 5 packages in `frontend/package.json` (`react`, `react-dom`, `react-router-dom`, `@vitejs/plugin-react`, `vite`) are actively used.
 
-*(Alternative hosting configs `backend/Dockerfile`, `docker-compose.yml`, `render.yaml`, and `frontend/vercel.json` remain intact for Docker/Render/standalone frontend workflows.)*
+*(Docker configs `backend/Dockerfile`, `docker-compose.yml`, `frontend/Dockerfile`, `frontend/Dockerfile.multistage`, and `frontend/nginx.conf` remain intact for local containerized runs.)*
 
 ---
 
@@ -228,20 +229,19 @@ AI-Interview-Agent/
 │   ├── app/
 │   │   ├── main.py              # FastAPI app, /health, CORS, router mounting
 │   │   ├── interview.py         # CV extraction, RAG, interview turns, Supabase session persistence
-│   │   ├── profile.py           # Profile CV storage (Supabase / SQLite)
-│   │   ├── reports.py           # Report storage (Supabase / SQLite), JSON normalization & fallback
+│   │   ├── profile.py           # Profile CV storage (Supabase)
+│   │   ├── reports.py           # Report storage (Supabase), JSON normalization & fallback
 │   │   ├── rag.py               # Question bank loader, embedding cache & keyword fallback
 │   │   ├── ai.py                # Groq / Gemini / OpenAI-compatible / Ollama LLM client
 │   │   ├── supabase_client.py   # Lightweight PostgREST HTTP client (sb_secret_ & JWT support)
 │   │   └── models.py            # Pydantic request/response schemas
 │   ├── data/
 │   │   ├── job_questions.json   # 80 curated RAG questions across 8 roles
-│   │   ├── profiles.sqlite3     # Local SQLite DB (gitignored)
 │   │   └── rag_embeddings_cache.json
 │   ├── tests/
 │   │   └── test_api.py          # Pytest suite (health, jobs, RAG, reports, Supabase paths)
 │   ├── supabase_schema.sql      # Schema for profile_cvs, interview_reports, interview_sessions
-│   ├── Dockerfile               # Python 3.12 API image for Docker / Render
+│   ├── Dockerfile               # Python 3.12 API image for local Docker
 │   ├── requirements-docker.txt  # Minimal Linux API dependencies for Docker
 │   └── requirements.txt         # Local runtime + pytest dependencies (7 packages)
 ├── frontend/
@@ -257,14 +257,11 @@ AI-Interview-Agent/
 │   │       ├── Profile.jsx
 │   │       ├── Interviews.jsx   # Role/CV selection, chat, Finish & View Report
 │   │       ├── Progress.jsx     # Saved reports history & KPI cards
-│   │       └── Skills.jsx
 │   ├── Dockerfile               # Serves pre-built frontend/dist via Nginx
 │   ├── Dockerfile.multistage    # Node + Nginx multi-stage build
 │   ├── nginx.conf               # SPA fallback + /api and /health reverse proxy
-│   ├── package.json
-│   └── vercel.json              # Standalone frontend SPA rewrite config
+│   └── package.json
 ├── docker-compose.yml           # Local Docker backend + frontend + persistent volume
-├── render.yaml                  # Alternative Render Docker Blueprint config
 ├── requirements.txt             # Slim Python runtime dependencies for Vercel
 ├── vercel.json                  # Full-stack Vercel config (Vite frontend + FastAPI backend)
 ├── .vercelignore                # Excludes venv, node_modules, .env, local DBs from upload
@@ -355,12 +352,6 @@ npm run dev
 .\venv\Scripts\python.exe -m pytest backend\tests -v
 ```
 
-### Option 4: Split Cloud (Render Backend + Vercel Frontend)
-
-A Render Blueprint is kept in `render.yaml` (`backend/Dockerfile`, context `.`, health check `/health`). If you deploy the backend on Render instead of Vercel:
-- Set `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GROQ_API_KEY`, `GROQ_MODEL`, and `CORS_ORIGINS=https://<your-vercel-url>` on Render.
-- Set `VITE_API_URL=https://<your-render-url>/api` on Vercel (using `frontend` as the root directory).
-
 ---
 
 ## Environment Variables Reference
@@ -368,8 +359,8 @@ A Render Blueprint is kept in `render.yaml` (`backend/Dockerfile`, context `.`, 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `VITE_API_URL` | `http://127.0.0.1:8000/api` | API base URL baked into Vite build (use `/api` for single-project Vercel or Docker Nginx) |
-| `SUPABASE_URL` | *(blank)* | Supabase project URL (enables Postgres persistence when paired with key) |
-| `SUPABASE_SERVICE_ROLE_KEY` | *(blank)* | Server-side Supabase secret key (`sb_secret_...` or legacy JWT `service_role`) |
+| `SUPABASE_URL` | *(required)* | Supabase project URL |
+| `SUPABASE_SERVICE_ROLE_KEY` | *(required)* | Server-side Supabase secret key (`sb_secret_...` or legacy JWT `service_role`) |
 | `GROQ_API_KEY` | *(blank)* | Groq API key (auto-selects Groq provider) |
 | `GROQ_MODEL` | `llama-3.3-70b-versatile` | Override Groq model ID (e.g. `openai/gpt-oss-120b`) |
 | `GEMINI_API_KEY` | *(blank)* | Google Gemini API key |
@@ -380,7 +371,6 @@ A Render Blueprint is kept in `render.yaml` (`backend/Dockerfile`, context `.`, 
 | `OLLAMA_MODEL` | `gemma3:4b` | Local Ollama chat model |
 | `OLLAMA_EMBED_MODEL` | `nomic-embed-text:latest` | Local Ollama embedding model |
 | `OLLAMA_EMBED_TIMEOUT` | `15` | Embedding request timeout (seconds) |
-| `INTERVIEWIQ_PROFILE_DB` | `backend/data/profiles.sqlite3` | Local SQLite fallback path |
 | `RAG_CACHE_PATH` | `backend/data/rag_embeddings_cache.json` | Embedding cache file path |
 | `CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated allowed origins for cross-origin deploys |
 
