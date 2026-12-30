@@ -9,10 +9,22 @@ from zipfile import BadZipFile, ZipFile
 from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 from pypdf import PdfReader
 
-from app.models import InterviewMessage, InterviewResponse
-from app.ai import ask_ai
+from app.models import (
+    InterviewMessage,
+    InterviewReport,
+    InterviewResponse,
+    ReportsListResponse,
+)
+from app.ai import ask_ai, generate_interview_report
 from app.profile import get_saved_cv, get_user_id
 from app.rag import get_job, list_jobs, retrieve_questions
+from app.reports import (
+    build_qa_pairs,
+    delete_report,
+    get_report,
+    list_reports,
+    save_report,
+)
 
 
 router = APIRouter(
@@ -88,6 +100,36 @@ async def get_jobs():
     return {"jobs": list_jobs()}
 
 
+@router.get("/reports", response_model=ReportsListResponse)
+async def get_saved_reports(x_profile_id: str | None = Header(default=None)):
+    user_id = get_user_id(x_profile_id)
+    return ReportsListResponse(reports=list_reports(user_id))
+
+
+@router.get("/reports/{report_id}", response_model=InterviewReport)
+async def get_saved_report(
+    report_id: str,
+    x_profile_id: str | None = Header(default=None),
+):
+    user_id = get_user_id(x_profile_id) if x_profile_id else None
+    report = get_report(report_id, user_id=user_id)
+    if report is None:
+        raise HTTPException(status_code=404, detail="Interview report not found.")
+    return InterviewReport(**report)
+
+
+@router.delete("/reports/{report_id}")
+async def remove_saved_report(
+    report_id: str,
+    x_profile_id: str | None = Header(default=None),
+):
+    user_id = get_user_id(x_profile_id)
+    deleted = delete_report(report_id, user_id=user_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Interview report not found.")
+    return {"success": True}
+
+
 @router.post("/start", response_model=InterviewResponse)
 async def start_interview(
     job_role: str = Form(...),
@@ -109,6 +151,7 @@ async def start_interview(
 
     cv_text = ""
     cv_file_name = None
+    user_id = get_user_id(x_profile_id) if x_profile_id else None
 
     # Read uploaded CV or retrieve saved CV
     if cv is not None:
@@ -220,6 +263,9 @@ async def start_interview(
             "job_title": job["title"],
             "job_description": job["description"],
             "used_question_ids": used_question_ids,
+            "user_id": user_id,
+            "report_id": None,
+            "report_message_count": 0,
         }
 
         return InterviewResponse(
@@ -251,6 +297,13 @@ async def submit_answer(
             detail="Interview session not found"
         )
 
+    candidate_message = request.message.strip()
+    if not candidate_message:
+        raise HTTPException(
+            status_code=400,
+            detail="Please enter an answer before sending."
+        )
+
     interview = interviews[session_id]
 
     messages = interview["messages"]
@@ -264,7 +317,7 @@ async def submit_answer(
     # Save the candidate's answer
     messages.append({
         "role": "user",
-        "content": request.message
+        "content": candidate_message
     })
 
     try:
@@ -274,7 +327,7 @@ async def submit_answer(
         if job_id:
             rag_questions, rag_mode = await retrieve_questions(
                 job_id=job_id,
-                query_text=f"{job_title} {request.message}",
+                query_text=f"{job_title} {candidate_message}",
                 top_k=2,
                 exclude_ids=used_question_ids,
             )
@@ -314,3 +367,62 @@ async def submit_answer(
             status_code=503,
             detail=str(error).strip() or f"Interview generation failed ({type(error).__name__})."
         )
+
+
+@router.post("/{session_id}/report", response_model=InterviewReport)
+async def create_interview_report(
+    session_id: str,
+    x_profile_id: str | None = Header(default=None),
+):
+    if session_id not in interviews:
+        raise HTTPException(
+            status_code=404,
+            detail="Interview session not found."
+        )
+
+    interview = interviews[session_id]
+    messages = interview["messages"]
+    qa_pairs = build_qa_pairs(messages)
+
+    if not qa_pairs:
+        raise HTTPException(
+            status_code=400,
+            detail="Answer at least one question before generating your interview report."
+        )
+
+    # Return cached report if no new answers were added since the last report generation
+    cached_report_id = interview.get("report_id")
+    if cached_report_id and interview.get("report_message_count") == len(qa_pairs):
+        existing = get_report(cached_report_id)
+        if existing is not None:
+            return InterviewReport(**existing)
+
+    job_id = interview.get("job_id") or "general"
+    job_title = interview.get("job_title") or "Technical Interview"
+    job_description = interview.get("job_description") or ""
+    cv_text = interview.get("cv_text") or ""
+    cv_file_name = interview.get("cv_file_name")
+    user_id = interview.get("user_id") or (get_user_id(x_profile_id) if x_profile_id else "anonymous")
+
+    report_data, generation_mode = await generate_interview_report(
+        qa_pairs=qa_pairs,
+        cv_text=cv_text,
+        job_title=job_title,
+        job_description=job_description,
+    )
+
+    saved = save_report(
+        user_id=user_id,
+        session_id=session_id,
+        job_id=job_id,
+        job_title=job_title,
+        cv_file_name=cv_file_name,
+        questions_answered=len(qa_pairs),
+        report_data=report_data,
+        generation_mode=generation_mode,
+    )
+
+    interview["report_id"] = saved["report_id"]
+    interview["report_message_count"] = len(qa_pairs)
+
+    return InterviewReport(**saved)

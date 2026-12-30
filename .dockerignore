@@ -1,0 +1,30 @@
+# Version control & IDE
+.git
+.gitignore
+.vscode
+
+# Python virtual environments & caches
+venv
+.venv
+**/__pycache__
+**/*.py[cod]
+.pytest_cache
+
+# Node / frontend build artifacts
+frontend/node_modules
+frontend/dist
+frontend/.env
+frontend/.env.*
+frontend/.npmrc
+
+# Local runtime data & generated caches (persisted via Docker volume instead)
+backend/data/profiles.sqlite3
+backend/data/rag_embeddings_cache.json
+backend/tests
+
+# Environment & docs
+.env
+.env.*
+*.log
+README.md
+Modelfile

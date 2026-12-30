@@ -9,7 +9,7 @@ import httpx
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 QUESTIONS_PATH = DATA_DIR / "job_questions.json"
-CACHE_PATH = DATA_DIR / "rag_embeddings_cache.json"
+CACHE_PATH = Path(os.getenv("RAG_CACHE_PATH", str(DATA_DIR / "rag_embeddings_cache.json")))
 
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
 EMBED_URL = os.getenv("OLLAMA_EMBED_URL", f"{OLLAMA_BASE_URL}/api/embed")
@@ -82,7 +82,7 @@ def _load_disk_cache(digest: str) -> None:
 
 def _save_disk_cache(digest: str) -> None:
     try:
-        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
         CACHE_PATH.write_text(
             json.dumps({"hash": digest, "model": EMBED_MODEL, "embeddings": _embeddings_memory}),
             encoding="utf-8",

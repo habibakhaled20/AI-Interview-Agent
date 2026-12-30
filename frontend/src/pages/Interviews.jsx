@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import AppNav from "../components/AppNav.jsx";
+import InterviewReportView from "../components/InterviewReportView.jsx";
 import { API_BASE_URL, getProfileId } from "../api.js";
 
 const API_URL = API_BASE_URL;
@@ -15,6 +17,7 @@ async function getErrorMessage(response) {
 }
 
 export default function Interviews() {
+  const navigate = useNavigate();
   const fileInputRef = useRef(null);
   const [profileId] = useState(getProfileId);
   const [jobs, setJobs] = useState([]);
@@ -32,6 +35,9 @@ export default function Interviews() {
   const [messages, setMessages] = useState([]);
   const [answer, setAnswer] = useState("");
   const [loading, setLoading] = useState(false);
+  const [generatingReport, setGeneratingReport] = useState(false);
+  const [report, setReport] = useState(null);
+  const [showReport, setShowReport] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -106,6 +112,8 @@ export default function Interviews() {
     setActiveCvName("");
     setActiveJobTitle("");
     setRagMode("");
+    setReport(null);
+    setShowReport(false);
     setMessages([]);
 
     try {
@@ -160,17 +168,45 @@ export default function Interviews() {
     }
   };
 
+  const generateReport = async () => {
+    if (!sessionId || loading || generatingReport) return;
+    setGeneratingReport(true);
+    setError("");
+
+    try {
+      const response = await fetch(`${API_URL}/interview/${sessionId}/report`, {
+        method: "POST",
+        headers: { "X-Profile-ID": profileId },
+      });
+      if (!response.ok) throw new Error(await getErrorMessage(response));
+      const data = await response.json();
+      setReport(data);
+      setShowReport(true);
+    } catch (err) {
+      setError(
+        err instanceof TypeError
+          ? "Could not reach the InterviewIQ API to generate your report."
+          : err.message || "Could not generate your interview report."
+      );
+    } finally {
+      setGeneratingReport(false);
+    }
+  };
+
   const resetInterview = () => {
-    if (loading) return;
+    if (loading || generatingReport) return;
     setSessionId(null);
     setActiveCvName("");
     setActiveJobTitle("");
     setRagMode("");
+    setReport(null);
+    setShowReport(false);
     setMessages([]);
     setAnswer("");
     setError("");
   };
 
+  const answeredCount = messages.filter((message) => message.role === "user").length;
   const statusParts = [activeJobTitle, activeCvName].filter(Boolean);
   const liveLabel = statusParts.length ? `Live · ${statusParts.join(" · ")}` : "Live";
 
@@ -178,15 +214,57 @@ export default function Interviews() {
     <div className="app-shell">
       <AppNav />
       <main className="interview-page container">
-        <div className="interview-intro">
+        <div className="interview-intro no-print">
           <div>
             <span className="eyebrow">Personalized practice</span>
-            <h1>AI Interview Coach</h1>
-            <p>Choose your target job role, attach your CV, and practice with role-specific questions powered by RAG.</p>
+            <h1>{showReport ? "Interview Results & Feedback" : "AI Interview Coach"}</h1>
+            <p>
+              {showReport
+                ? "Review your full score breakdown, strengths, gaps, and question-by-question feedback."
+                : "Choose your target job role, attach your CV, and practice with role-specific questions powered by RAG."}
+            </p>
           </div>
-          {sessionId && <button className="secondary-button" type="button" onClick={resetInterview} disabled={loading}>New interview</button>}
+          {sessionId && (
+            <div className="interview-intro-actions">
+              {!showReport && answeredCount > 0 && (
+                <button
+                  className="cta report-trigger-button"
+                  type="button"
+                  onClick={generateReport}
+                  disabled={loading || generatingReport}
+                >
+                  {generatingReport ? "Generating report..." : "Finish & View Report"}
+                </button>
+              )}
+              {showReport && (
+                <button
+                  className="secondary-button"
+                  type="button"
+                  onClick={() => navigate("/progress")}
+                >
+                  All Reports
+                </button>
+              )}
+              <button
+                className="secondary-button"
+                type="button"
+                onClick={resetInterview}
+                disabled={loading || generatingReport}
+              >
+                New interview
+              </button>
+            </div>
+          )}
         </div>
 
+        {showReport && report ? (
+          <InterviewReportView
+            report={report}
+            onBack={() => setShowReport(false)}
+            backLabel="Back to chat"
+            onNewInterview={resetInterview}
+          />
+        ) : (
         <div className="interview-layout">
           <section className="cv-panel" aria-labelledby="cv-title">
             <div className="panel-icon" aria-hidden="true">↑</div>
@@ -258,11 +336,41 @@ export default function Interviews() {
               {loading && sessionId && <div className="chat-message ai-message"><strong>InterviewIQ</strong><p>Thinking...</p></div>}
             </div>
             <form onSubmit={submitAnswer} className="answer-form">
-              <textarea value={answer} onChange={(event) => setAnswer(event.target.value)} placeholder={sessionId ? "Ask a question or type your answer..." : "Start the interview to unlock the chat..."} rows={3} disabled={!sessionId || loading} />
-              <button type="submit" disabled={!sessionId || loading || !answer.trim()}>{loading ? "Sending..." : "Send message"}<span aria-hidden="true">→</span></button>
+              <textarea
+                value={answer}
+                onChange={(event) => setAnswer(event.target.value)}
+                onKeyDown={(event) => {
+                  if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+                    submitAnswer(event);
+                  }
+                }}
+                placeholder={sessionId ? "Type your answer... (Ctrl+Enter to send)" : "Start the interview to unlock the chat..."}
+                rows={3}
+                disabled={!sessionId || loading || generatingReport}
+              />
+              <button type="submit" disabled={!sessionId || loading || generatingReport || !answer.trim()}>
+                {loading ? "Sending..." : "Send message"}
+                <span aria-hidden="true">→</span>
+              </button>
             </form>
+            {sessionId && answeredCount > 0 && (
+              <div className="chat-report-bar">
+                <span>
+                  {answeredCount} question{answeredCount === 1 ? "" : "s"} answered. Ready for feedback?
+                </span>
+                <button
+                  type="button"
+                  className="chat-report-link"
+                  onClick={generateReport}
+                  disabled={loading || generatingReport}
+                >
+                  {generatingReport ? "Generating full report..." : report ? "View feedback report →" : "Finish & get report →"}
+                </button>
+              </div>
+            )}
           </section>
         </div>
+        )}
         {error && <p className="error-message" role="alert">{error}</p>}
       </main>
     </div>
