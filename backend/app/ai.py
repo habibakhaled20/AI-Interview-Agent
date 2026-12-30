@@ -30,6 +30,150 @@ MODEL_NAME = os.getenv("OLLAMA_MODEL", "gemma3:4b")
 MAX_CV_CONTEXT_CHARS = 5500
 
 
+def get_llm_config() -> dict:
+    """Resolve active LLM provider: Groq, Gemini, custom OpenAI-compatible API, or local Ollama."""
+    explicit_provider = os.getenv("LLM_PROVIDER", "").strip().lower()
+    groq_key = os.getenv("GROQ_API_KEY", "").strip()
+    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+    custom_key = os.getenv("LLM_API_KEY", "").strip()
+    custom_base = os.getenv("LLM_API_BASE_URL", "").strip().rstrip("/")
+
+    if (explicit_provider == "groq" or (not explicit_provider and groq_key)) and groq_key:
+        return {
+            "provider": "groq",
+            "url": "https://api.groq.com/openai/v1/chat/completions",
+            "api_key": groq_key,
+            "model": os.getenv("GROQ_MODEL", os.getenv("LLM_MODEL", "llama-3.3-70b-versatile")).strip(),
+        }
+
+    if (explicit_provider == "gemini" or (not explicit_provider and gemini_key)) and gemini_key:
+        return {
+            "provider": "gemini",
+            "url": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+            "api_key": gemini_key,
+            "model": os.getenv("GEMINI_MODEL", os.getenv("LLM_MODEL", "gemini-2.5-flash")).strip(),
+        }
+
+    if custom_key and custom_base:
+        return {
+            "provider": "openai-compatible",
+            "url": f"{custom_base}/chat/completions",
+            "api_key": custom_key,
+            "model": os.getenv("LLM_MODEL", "llama-3.3-70b-versatile").strip(),
+        }
+
+    return {
+        "provider": "ollama",
+        "url": os.getenv("OLLAMA_URL", OLLAMA_URL),
+        "api_key": "",
+        "model": os.getenv("OLLAMA_MODEL", MODEL_NAME),
+    }
+
+
+def is_cloud_llm_configured() -> bool:
+    return get_llm_config()["provider"] != "ollama"
+
+
+async def _call_chat_completion(
+    messages: list[dict],
+    *,
+    temperature: float,
+    max_tokens: int,
+    json_mode: bool = False,
+    timeout: float = 120.0,
+) -> str:
+    config = get_llm_config()
+    provider = config["provider"]
+    model = config["model"]
+    url = config["url"]
+
+    if provider == "ollama":
+        payload: dict = {
+            "model": model,
+            "messages": messages,
+            "stream": False,
+            "think": False,
+            "keep_alive": "15m",
+            "options": {
+                "temperature": temperature,
+                "top_p": 0.9,
+                "repeat_penalty": 1.15,
+                "num_ctx": 4096,
+                "num_predict": max_tokens,
+            },
+        }
+        if json_mode:
+            payload["format"] = "json"
+        headers = {}
+        request_timeout = 300.0
+    else:
+        payload = {
+            "model": model,
+            "messages": messages,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+        }
+        if json_mode:
+            payload["response_format"] = {"type": "json_object"}
+        headers = {
+            "Authorization": f"Bearer {config['api_key']}",
+            "Content-Type": "application/json",
+        }
+        request_timeout = timeout
+
+    async with httpx.AsyncClient(timeout=request_timeout) as client:
+        try:
+            response = await client.post(url, json=payload, headers=headers)
+            response.raise_for_status()
+        except httpx.ConnectError as error:
+            if provider == "ollama":
+                raise ConnectionError(
+                    f"Could not connect to Ollama at {url}. Make sure Ollama is running."
+                ) from error
+            raise ConnectionError(
+                f"Could not connect to {provider} LLM API at {url}."
+            ) from error
+        except httpx.TimeoutException as error:
+            if provider == "ollama":
+                raise TimeoutError(
+                    f"Ollama timed out while generating a response with model '{model}'. "
+                    "If running on CPU, try a smaller model via OLLAMA_MODEL (for example: gemma3:4b)."
+                ) from error
+            raise TimeoutError(
+                f"{provider} timed out while generating a response with model '{model}'."
+            ) from error
+        except httpx.HTTPStatusError as error:
+            detail = ""
+            try:
+                body = error.response.json()
+                err_obj = body.get("error")
+                if isinstance(err_obj, dict):
+                    detail = err_obj.get("message") or ""
+                elif err_obj:
+                    detail = str(err_obj)
+            except Exception:
+                detail = error.response.text.strip()
+            raise RuntimeError(
+                f"{provider} returned HTTP {error.response.status_code}"
+                + (f": {detail}" if detail else ".")
+            ) from error
+        except httpx.RequestError as error:
+            raise ConnectionError(
+                f"Request to {provider} failed ({error or type(error).__name__})."
+            ) from error
+
+        result = response.json()
+        if provider == "ollama":
+            content = result["message"]["content"].strip()
+        else:
+            content = result["choices"][0]["message"]["content"].strip()
+
+        if not content:
+            raise ValueError("The AI returned an empty response.")
+
+        return content
+
+
 async def ask_ai(
     messages: list[dict],
     cv_text: str = "",
@@ -120,64 +264,13 @@ async def ask_ai(
         *messages
     ]
 
-    # Ollama request
-    payload = {
-        "model": MODEL_NAME,
-        "messages": conversation,
-        "stream": False,
-        "think": False,
-        "keep_alive": "15m",
-        "options": {
-            "temperature": 0.75,
-            "top_p": 0.9,
-            "repeat_penalty": 1.15,
-            "num_ctx": 4096,
-            "num_predict": 200
-        }
-    }
-
-    async with httpx.AsyncClient(timeout=300.0) as client:
-
-        try:
-            response = await client.post(
-                OLLAMA_URL,
-                json=payload
-            )
-            response.raise_for_status()
-        except httpx.ConnectError as error:
-            raise ConnectionError(
-                f"Could not connect to Ollama at {OLLAMA_URL}. "
-                "Make sure Ollama is running."
-            ) from error
-        except httpx.TimeoutException as error:
-            raise TimeoutError(
-                f"Ollama timed out while generating a response with model '{MODEL_NAME}'. "
-                "If running on CPU, try a smaller model via OLLAMA_MODEL (for example: gemma3:4b)."
-            ) from error
-        except httpx.HTTPStatusError as error:
-            detail = ""
-            try:
-                body = error.response.json()
-                detail = body.get("error") or ""
-            except Exception:
-                detail = error.response.text.strip()
-            raise RuntimeError(
-                f"Ollama returned HTTP {error.response.status_code}"
-                + (f": {detail}" if detail else ".")
-            ) from error
-        except httpx.RequestError as error:
-            raise ConnectionError(
-                f"Request to Ollama failed ({error or type(error).__name__})."
-            ) from error
-
-        result = response.json()
-
-        ai_response = result["message"]["content"].strip()
-
-        if not ai_response:
-            raise ValueError("The AI returned an empty response.")
-
-        return ai_response
+    return await _call_chat_completion(
+        conversation,
+        temperature=0.75,
+        max_tokens=200,
+        json_mode=False,
+        timeout=60.0,
+    )
 
 
 async def generate_interview_report(
@@ -242,32 +335,20 @@ async def generate_interview_report(
         + f"Respond with ONLY JSON matching this structure:\n{json.dumps(schema_example)}"
     )
 
-    payload = {
-        "model": MODEL_NAME,
-        "messages": [
-            {"role": "system", "content": system_instructions},
-            {"role": "user", "content": user_prompt},
-        ],
-        "format": "json",
-        "stream": False,
-        "think": False,
-        "keep_alive": "15m",
-        "options": {
-            "temperature": 0.25,
-            "num_ctx": 4096,
-            "num_predict": 1200,
-        },
-    }
-
     try:
-        async with httpx.AsyncClient(timeout=300.0) as client:
-            response = await client.post(OLLAMA_URL, json=payload)
-            response.raise_for_status()
-            result = response.json()
-            raw_content = result["message"]["content"].strip()
-            parsed = extract_json_object(raw_content)
-            if parsed is not None:
-                return normalize_report(parsed, qa_pairs, job_title), "ai"
+        raw_content = await _call_chat_completion(
+            [
+                {"role": "system", "content": system_instructions},
+                {"role": "user", "content": user_prompt},
+            ],
+            temperature=0.25,
+            max_tokens=1200,
+            json_mode=True,
+            timeout=90.0,
+        )
+        parsed = extract_json_object(raw_content)
+        if parsed is not None:
+            return normalize_report(parsed, qa_pairs, job_title), "ai"
     except Exception:
         pass
 

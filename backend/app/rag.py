@@ -129,6 +129,19 @@ async def _embed_texts(texts: list[str]) -> list[list[float]]:
         return embeddings
 
 
+def _should_skip_ollama_embeddings() -> bool:
+    """Skip slow local Ollama embed calls when running with a cloud LLM and no explicit Ollama embed URL."""
+    has_explicit_ollama = bool(os.getenv("OLLAMA_EMBED_URL") or os.getenv("OLLAMA_BASE_URL"))
+    if has_explicit_ollama:
+        return False
+    has_cloud_key = bool(
+        os.getenv("GROQ_API_KEY")
+        or os.getenv("GEMINI_API_KEY")
+        or os.getenv("LLM_API_KEY")
+    )
+    return has_cloud_key
+
+
 async def retrieve_questions(
     job_id: str,
     query_text: str,
@@ -154,6 +167,15 @@ async def retrieve_questions(
     trimmed_query = (query_text or job["title"]).strip()[:1500]
     mode = "keyword"
     scored: list[tuple[float, dict]] = []
+
+    if _should_skip_ollama_embeddings():
+        query_tokens = _tokenize(trimmed_query)
+        scored = [
+            (_keyword_score(query_tokens, _question_document(job, item)), item)
+            for _, item in candidates
+        ]
+        scored.sort(key=lambda pair: pair[0], reverse=True)
+        return [item for _, item in scored[:top_k]], "keyword"
 
     try:
         job_vectors = _embeddings_memory.get(job_id)

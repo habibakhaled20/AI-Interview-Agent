@@ -13,7 +13,9 @@ if str(BACKEND_DIR) not in sys.path:
 
 from app import interview as interview_module
 from app import profile as profile_module
+from app.ai import get_llm_config
 from app.main import app
+from app.rag import _should_skip_ollama_embeddings
 from app.reports import build_qa_pairs, extract_json_object, normalize_report
 
 
@@ -173,3 +175,26 @@ def test_full_interview_and_report_lifecycle(client):
     deleted = client.delete(f"/api/interview/reports/{report_id}", headers={"X-Profile-ID": profile_id})
     assert deleted.status_code == 200
     assert client.get("/api/interview/reports", headers={"X-Profile-ID": profile_id}).json()["reports"] == []
+
+
+def test_llm_provider_resolution_and_rag_skip(monkeypatch):
+    for key in ("LLM_PROVIDER", "GROQ_API_KEY", "GEMINI_API_KEY", "LLM_API_KEY", "OLLAMA_BASE_URL", "OLLAMA_EMBED_URL"):
+        monkeypatch.delenv(key, raising=False)
+
+    assert get_llm_config()["provider"] == "ollama"
+    assert _should_skip_ollama_embeddings() is False
+
+    monkeypatch.setenv("GROQ_API_KEY", "test-groq-key")
+    cfg = get_llm_config()
+    assert cfg["provider"] == "groq"
+    assert cfg["url"] == "https://api.groq.com/openai/v1/chat/completions"
+    assert _should_skip_ollama_embeddings() is True
+
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
+    cfg = get_llm_config()
+    assert cfg["provider"] == "gemini"
+    assert _should_skip_ollama_embeddings() is True
+
+    monkeypatch.setenv("OLLAMA_EMBED_URL", "http://my-ollama:11434/api/embed")
+    assert _should_skip_ollama_embeddings() is False
